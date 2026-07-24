@@ -2304,6 +2304,7 @@ App.Views.Setup = (function () {
 App.Views = App.Views || {};
 App.Views.Master = (function () {
   'use strict';
+  var viewMode = 'group';
 
   function playerName(config, id) {
     for (var i = 0; i < config.gruppen.length; i++) {
@@ -2356,20 +2357,80 @@ App.Views.Master = (function () {
     return html;
   }
 
+  function buildCourtGridRows(state) {
+    var rowsMap = {};
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      rounds.forEach(function (round) {
+        var row = rowsMap[round.start];
+        if (!row) { row = rowsMap[round.start] = { start: round.start, cells: {}, freilos: [] }; }
+        round.matches.forEach(function (m) { row.cells[m.court] = { gruppe: g, match: m }; });
+        if (round.freilos.length) {
+          row.freilos.push({ gruppe: g, names: round.freilos.map(function (id) { return playerName(state.config, id); }) });
+        }
+      });
+    });
+    return Object.keys(rowsMap).map(function (k) { return rowsMap[k]; }).sort(function (a, b) { return a.start - b.start; });
+  }
+
+  function renderCourtGrid(state) {
+    var courts = state.config.courts || [];
+    var rows = buildCourtGridRows(state);
+    var html = '<div class="panel" style="margin-bottom:1rem">';
+    if (rows.length === 0 || courts.length === 0) {
+      html += '<p style="color:var(--text-dim)">Noch kein Plan generiert.</p></div>';
+      return html;
+    }
+    html += '<table><thead><tr><th>Zeit</th>';
+    courts.forEach(function (c) { html += '<th>Court ' + c + '</th>'; });
+    html += '<th>Freilos</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      html += '<tr class="round-block"><td>ca. ' + Engine.toHHMM(row.start) + '</td>';
+      courts.forEach(function (c) {
+        var entry = row.cells[c];
+        if (!entry) { html += '<td style="color:var(--text-dim)">–</td>'; return; }
+        var res = state.results[entry.match.match_id];
+        var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '<span style="color:var(--warn)">offen</span>';
+        html += '<td><span class="group-badge" style="--group-accent:' + entry.gruppe.accentColor + '">' + entry.gruppe.id + '</span><br>' +
+          App.Util.escapeHtml(teamNames(state.config, entry.match.team1)) + ' <span style="color:var(--text-dim)">vs</span> ' + App.Util.escapeHtml(teamNames(state.config, entry.match.team2)) +
+          '<br><a href="#" class="no-print" data-action="edit-result" data-match="' + entry.match.match_id + '" style="color:inherit;text-decoration:underline dotted">' + status + '</a></td>';
+      });
+      if (row.freilos.length) {
+        html += '<td style="color:var(--text-dim)">' + row.freilos.map(function (f) {
+          return '<span class="group-badge" style="--group-accent:' + f.gruppe.accentColor + '">' + f.gruppe.id + '</span> ' + f.names.join(', ');
+        }).join('<br>') + '</td>';
+      } else {
+        html += '<td></td>';
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    return html;
+  }
+
   function render() {
     var state = App.State.get();
     var root = document.createElement('div');
     if (!state) { root.innerHTML = '<p style="color:var(--text-dim)">Kein aktives Turnier.</p>'; return root; }
     var html = '<h1>Master-Übersicht: ' + App.Util.escapeHtml(state.config.meta.name) + ' <span style="font-size:14px;color:var(--text-dim);font-weight:normal">Plan-Version ' + (state.planVersion || 1) + ' &middot; Seed ' + App.Util.escapeHtml(state.config.meta.seed) + '</span></h1>';
-    html += '<div class="no-print" style="margin-bottom:1rem"><button data-action="print">Drucken</button> <button data-action="csv">Rangliste als CSV</button></div>';
+    html += '<div class="no-print" style="margin-bottom:1rem">' +
+      '<button data-action="print">Drucken</button> <button data-action="csv">Rangliste als CSV</button>' +
+      '<span style="margin-left:16px;display:inline-flex;gap:4px">' +
+      '<button data-action="view-group"' + (viewMode === 'group' ? ' style="background:var(--accent);border-color:var(--accent)"' : '') + '>Nach Gruppe</button>' +
+      '<button data-action="view-court"' + (viewMode === 'court' ? ' style="background:var(--accent);border-color:var(--accent)"' : '') + '>Nach Court</button>' +
+      '</span></div>';
     if (!state.plan || Object.keys(state.plan.groups).length === 0 || state.config.gruppen.length === 0) {
       html += '<p style="color:var(--text-dim)">Noch kein Plan generiert. Bitte zuerst im Setup generieren.</p>';
+    } else if (viewMode === 'court') {
+      html += renderCourtGrid(state);
     } else {
       state.config.gruppen.forEach(function (g) { html += renderGroupTable(state, g); });
     }
     root.innerHTML = html;
     root.addEventListener('click', function (e) {
       if (e.target.dataset.action === 'print') window.print();
+      if (e.target.dataset.action === 'view-group') { viewMode = 'group'; App.Router.render(); }
+      if (e.target.dataset.action === 'view-court') { viewMode = 'court'; App.Router.render(); }
       if (e.target.dataset.action === 'csv') {
         state.config.gruppen.forEach(function (g) {
           var ranking = Engine.computeRanking(state.config, state.plan, state.results, g.id, state.runtime.rankingModePinned[g.id]);
@@ -2455,7 +2516,7 @@ App.Views.Display = (function () {
   var state = null;
   var timerState = null;
   var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('americano') : null;
-  var kiosk = { pinned: null, rotationMs: 8000, panels: { current: true, next: true, ranking: true } };
+  var kiosk = { pinned: null, rotationMs: 8000, panels: { current: true, next: true, ranking: true, upcoming: true } };
   var rotationIdx = 0;
   var rotationTimer = null;
 
@@ -2600,6 +2661,53 @@ App.Views.Display = (function () {
     return html;
   }
 
+  function buildUpcomingEntries() {
+    var entries = [];
+    if (!state || !state.plan) return entries;
+    state.config.gruppen.forEach(function (g) {
+      if (Engine.getGroupStatus(state.plan, state.results, g.id).isFinished) return;
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      var curNr = currentRoundFor(g.id);
+      rounds.filter(function (r) { return r.rundenNr >= curNr; }).forEach(function (round) {
+        round.matches.forEach(function (m) {
+          entries.push({ start: m.start, court: m.court, gruppe: g, rundenNr: round.rundenNr, team1: m.team1.map(playerName), team2: m.team2.map(playerName) });
+        });
+        if (round.freilos.length) {
+          entries.push({ start: round.start, court: null, gruppe: g, rundenNr: round.rundenNr, freilos: round.freilos.map(playerName) });
+        }
+      });
+    });
+    entries.sort(function (a, b) { return a.start - b.start || (a.court || 0) - (b.court || 0); });
+    return entries;
+  }
+
+  function renderUpcomingPanel() {
+    var entries = buildUpcomingEntries();
+    var html = '<div class="display-header timer--neutral" style="padding:var(--space-4);border-radius:var(--radius)">';
+    html += '<div class="display-round-label">Anstehende Runden</div>';
+    html += '</div>';
+    html += '<div class="court-tile" style="flex:1;overflow:auto">';
+    if (entries.length === 0) {
+      html += '<p style="color:var(--text-dim)">Keine weiteren Runden.</p>';
+    } else {
+      html += '<table style="width:100%;font-size:20px"><thead><tr><th>Zeit</th><th>Runde</th><th>Court</th><th>Gruppe</th><th>Team 1</th><th></th><th>Team 2</th></tr></thead><tbody>';
+      entries.forEach(function (e) {
+        if (e.freilos) {
+          html += '<tr><td>' + Engine.toHHMM(e.start) + '</td><td>' + e.rundenNr + '</td><td>–</td>' +
+            '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
+            '<td colspan="3" style="color:var(--text-dim)">Freilos: ' + e.freilos.join(', ') + '</td></tr>';
+        } else {
+          html += '<tr><td>' + Engine.toHHMM(e.start) + '</td><td>' + e.rundenNr + '</td><td>' + e.court + '</td>' +
+            '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
+            '<td>' + e.team1.join(' / ') + '</td><td style="color:var(--text-dim)">vs</td><td>' + e.team2.join(' / ') + '</td></tr>';
+        }
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function renderRankingPanel(gruppeId) {
     var g = state.config.gruppen.filter(function (x) { return x.id === gruppeId; })[0];
     if (!g) return '';
@@ -2625,6 +2733,7 @@ App.Views.Display = (function () {
         if ((state.plan.groups[g.id] || { rounds: [] }).rounds.length) steps.push({ type: 'ranking', gruppeId: g.id });
       });
     }
+    if (kiosk.panels.upcoming) steps.push({ type: 'upcoming' });
     return steps.length ? steps : [{ type: 'current' }];
   }
 
@@ -2648,6 +2757,7 @@ App.Views.Display = (function () {
     var html;
     if (step.type === 'next') html = renderRoundPanel(1, true);
     else if (step.type === 'ranking') html = renderRankingPanel(step.gruppeId);
+    else if (step.type === 'upcoming') html = renderUpcomingPanel();
     else html = renderRoundPanel(0, false);
     root.innerHTML = html;
   }
@@ -3458,9 +3568,9 @@ App.Router = (function () {
 
     var pinSelect = document.createElement('select');
     pinSelect.style.marginLeft = '8px';
-    pinSelect.innerHTML = '<option value="">Auto-Rotation</option><option value="current">Aktuelle Runde</option><option value="next">Nächste Runde</option><option value="ranking">Rangliste</option>';
+    pinSelect.innerHTML = '<option value="">Auto-Rotation</option><option value="current">Aktuelle Runde</option><option value="next">Nächste Runde</option><option value="ranking">Rangliste</option><option value="upcoming">Anstehende Runden</option>';
     pinSelect.addEventListener('change', function () {
-      App.Sync.broadcastKiosk({ pinned: pinSelect.value || null, panels: { current: true, next: true, ranking: true }, rotationMs: 8000 });
+      App.Sync.broadcastKiosk({ pinned: pinSelect.value || null, panels: { current: true, next: true, ranking: true, upcoming: true }, rotationMs: 8000 });
     });
     nav.appendChild(pinSelect);
     return nav;
