@@ -2343,7 +2343,7 @@ App.Views.Master = (function () {
       });
       html += '</tr>';
       if (round.freilos.length) {
-        html += '<tr class="round-block"><td colspan="2"></td><td colspan="4" style="color:var(--text-dim)">Freilos: ' +
+        html += '<tr class="round-block"><td colspan="2"></td><td colspan="4" style="color:var(--text-dim)">Pause: ' +
           round.freilos.map(function (id) { return App.Util.escapeHtml(playerName(config, id)); }).join(', ') + '</td><td></td></tr>';
       }
       if (round.meta && round.meta.unavoidableRepeatNote) {
@@ -2383,7 +2383,7 @@ App.Views.Master = (function () {
     }
     html += '<table><thead><tr><th>Zeit</th>';
     courts.forEach(function (c) { html += '<th>Court ' + c + '</th>'; });
-    html += '<th>Freilos</th></tr></thead><tbody>';
+    html += '<th>Pause</th></tr></thead><tbody>';
     rows.forEach(function (row) {
       html += '<tr class="round-block"><td>ca. ' + Engine.toHHMM(row.start) + '</td>';
       courts.forEach(function (c) {
@@ -2655,7 +2655,7 @@ App.Views.Display = (function () {
 
     html += '<div class="bye-list">';
     byeLists.forEach(function (bl) {
-      html += '<div><span class="group-badge" style="--group-accent:' + bl.gruppe.accentColor + '">' + bl.gruppe.id + '</span> Freilos: ' + bl.names.join(', ') + '</div>';
+      html += '<div><span class="group-badge" style="--group-accent:' + bl.gruppe.accentColor + '">' + bl.gruppe.id + '</span> Pause: ' + bl.names.join(', ') + '</div>';
     });
     html += '</div>';
     return html;
@@ -2695,7 +2695,7 @@ App.Views.Display = (function () {
         if (e.freilos) {
           html += '<tr><td>' + Engine.toHHMM(e.start) + '</td><td>' + e.rundenNr + '</td><td>–</td>' +
             '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
-            '<td colspan="3" style="color:var(--text-dim)">Freilos: ' + e.freilos.join(', ') + '</td></tr>';
+            '<td colspan="3" style="color:var(--text-dim)">Pause: ' + e.freilos.join(', ') + '</td></tr>';
         } else {
           html += '<tr><td>' + Engine.toHHMM(e.start) + '</td><td>' + e.rundenNr + '</td><td>' + e.court + '</td>' +
             '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
