@@ -284,7 +284,14 @@
         if (p.bis != null) p.bis = toMin(p.bis);
       });
     });
-    (cfg.timeslots || []).forEach(function (t) { t.von = toMin(t.von); t.bis = toMin(t.bis); });
+    (cfg.timeslots || []).forEach(function (t) {
+      t.von = toMin(t.von); t.bis = toMin(t.bis);
+      // migrate legacy singular "gruppe" -> "gruppen" array (Anpassung: courts now live on the
+      // timeslot, shared by whichever groups are listed there -- a single-entry array reproduces
+      // the old one-group-per-timeslot behaviour exactly, so existing configs are unaffected.
+      if (!t.gruppen) t.gruppen = t.gruppe != null ? [t.gruppe] : [];
+      delete t.gruppe;
+    });
     if (cfg.scoring.mindest_runden_wertung == null) cfg.scoring.mindest_runden_wertung = 3;
     if (cfg.scoring.max_punkte_plausibilitaet == null) cfg.scoring.max_punkte_plausibilitaet = 40;
     return cfg;
@@ -320,9 +327,11 @@
 
     // --- hard errors ---
     (config.timeslots || []).forEach(function (t, i) {
-      if (groupIds.indexOf(t.gruppe) === -1) {
-        errors.push({ code: 'timeslot_unknown_group', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' verweist auf unbekannte Gruppe "' + t.gruppe + '".' });
-      }
+      (t.gruppen || []).forEach(function (gid) {
+        if (groupIds.indexOf(gid) === -1) {
+          errors.push({ code: 'timeslot_unknown_group', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' verweist auf unbekannte Gruppe "' + gid + '".' });
+        }
+      });
       if (t.von < config.zeit.start || t.bis > config.zeit.ende) {
         errors.push({ code: 'timeslot_outside_tournament', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' liegt ausserhalb ' + toHHMM(config.zeit.start) + '-' + toHHMM(config.zeit.ende) + '.' });
       }
@@ -338,10 +347,26 @@
         var a = config.timeslots[i], b = config.timeslots[j];
         var sharedCourts = (a.courts || []).filter(function (c) { return (b.courts || []).indexOf(c) !== -1; });
         if (sharedCourts.length > 0 && rangesOverlap(a.von, a.bis, b.von, b.bis)) {
-          errors.push({ code: 'court_overlap', ref: [a.id, b.id], message: 'Timeslots ' + (a.id || i) + ' und ' + (b.id || j) + ' überschneiden sich auf Court(s) ' + sharedCourts.join(',') + '.' });
+          errors.push({ code: 'court_overlap', ref: [a.id, b.id], message: 'Timeslots ' + (a.id || i) + ' und ' + (b.id || j) + ' überschneiden sich auf Court(s) ' + sharedCourts.join(',') + '. Sollen sich Gruppen einen Court-Pool teilen, gehören sie in denselben Timeslot (gruppen-Array), nicht in zwei separate Timeslots.' });
         }
       }
     }
+
+    // a group cannot belong to two timeslots that overlap in time -- which pool would it be in?
+    var groupTimeslots = {};
+    (config.timeslots || []).forEach(function (t) {
+      (t.gruppen || []).forEach(function (gid) { (groupTimeslots[gid] = groupTimeslots[gid] || []).push(t); });
+    });
+    Object.keys(groupTimeslots).forEach(function (gid) {
+      var list = groupTimeslots[gid];
+      for (var x = 0; x < list.length; x++) {
+        for (var y = x + 1; y < list.length; y++) {
+          if (rangesOverlap(list[x].von, list[x].bis, list[y].von, list[y].bis)) {
+            errors.push({ code: 'group_in_overlapping_timeslots', ref: [list[x].id, list[y].id], message: 'Gruppe ' + gid + ' ist in zwei zeitlich überlappenden Timeslots (' + list[x].id + ', ' + list[y].id + ') eingetragen.' });
+          }
+        }
+      }
+    });
 
     (config.gruppen || []).forEach(function (g) {
       if ((g.spieler || []).length < 4) {
@@ -368,10 +393,10 @@
     });
 
     (config.timeslots || []).forEach(function (t, i) {
-      var group = (config.gruppen || []).filter(function (g) { return g.id === t.gruppe; })[0];
-      var groupSize = group ? group.spieler.length : 0;
-      if (groupSize > 0 && Math.floor(groupSize / 4) < (t.courts || []).length) {
-        warnings.push({ code: 'courts_never_fully_used', ref: t.id || i, message: 'Timeslot ' + (t.id || i) + ': zugewiesene Courts können mit ' + groupSize + ' Spielern nie voll genutzt werden.' });
+      var groups = (t.gruppen || []).map(function (gid) { return (config.gruppen || []).filter(function (g) { return g.id === gid; })[0]; }).filter(Boolean);
+      var capacitySum = groups.reduce(function (sum, g) { return sum + Math.floor((g.spieler || []).length / 4); }, 0);
+      if (groups.length > 0 && capacitySum < (t.courts || []).length) {
+        warnings.push({ code: 'courts_never_fully_used', ref: t.id || i, message: 'Timeslot ' + (t.id || i) + ': zugewiesene Courts können mit den beteiligten Gruppen nie voll genutzt werden (max. ' + capacitySum + ' von ' + (t.courts || []).length + ' Courts gleichzeitig nutzbar).' });
       }
       var subWindows = cutIntoSubWindows(t, config.blockierte_fenster || []);
       var totalRounds = subWindows.reduce(function (sum, sw) { return sum + calcRounds(sw.dauer, config.zeit.matchdauer_min, config.zeit.wechselzeit_min).runden; }, 0);
@@ -393,12 +418,14 @@
       });
     });
 
-    // overlapping timeslots of different groups not starting at the same time
-    for (var x = 0; x < (config.timeslots || []).length; x++) {
-      for (var y = x + 1; y < config.timeslots.length; y++) {
-        var ta = config.timeslots[x], tb = config.timeslots[y];
-        if (ta.gruppe !== tb.gruppe && rangesOverlap(ta.von, ta.bis, tb.von, tb.bis) && ta.von !== tb.von) {
-          warnings.push({ code: 'unaligned_concurrent_groups', ref: [ta.id, tb.id], message: 'Timeslots ' + (ta.id || x) + ' (' + ta.gruppe + ') und ' + (tb.id || y) + ' (' + tb.gruppe + ') überlappen, starten aber nicht zur selben Zeit -- ein gemeinsamer Timer kann beide nicht steuern.' });
+    // overlapping timeslots that don't share any group, and don't start at the same time
+    // (unrelated to court pooling -- purely a heads-up that one shared timer can't drive both)
+    for (var x2 = 0; x2 < (config.timeslots || []).length; x2++) {
+      for (var y2 = x2 + 1; y2 < config.timeslots.length; y2++) {
+        var ta = config.timeslots[x2], tb = config.timeslots[y2];
+        var shareGroup = (ta.gruppen || []).some(function (gid) { return (tb.gruppen || []).indexOf(gid) !== -1; });
+        if (!shareGroup && rangesOverlap(ta.von, ta.bis, tb.von, tb.bis) && ta.von !== tb.von) {
+          warnings.push({ code: 'unaligned_concurrent_groups', ref: [ta.id, tb.id], message: 'Timeslots ' + (ta.id || x2) + ' (' + (ta.gruppen || []).join(',') + ') und ' + (tb.id || y2) + ' (' + (tb.gruppen || []).join(',') + ') überlappen, starten aber nicht zur selben Zeit -- ein gemeinsamer Timer kann beide nicht steuern.' });
         }
       }
     }
@@ -440,7 +467,7 @@
         return {
           id: (timeslot.id || 'ts') + '_sw' + (i + 1),
           timeslotId: timeslot.id,
-          gruppeId: timeslot.gruppe,
+          gruppen: timeslot.gruppen,
           courts: timeslot.courts,
           von: sw.von, bis: sw.bis, dauer: sw.bis - sw.von
         };
@@ -476,11 +503,9 @@
 
   // Chronological list of {subWindow, rounds:[{index,start,ende}]} across ALL of a group's timeslots.
   // notBeforeTime (optional): clips sub-windows to not start earlier than this -- used by
-  // generateGroupRounds to resume geometry generation exactly where the frozen rounds left off,
-  // rather than recomputing the whole window's round grid from scratch under a possibly-changed
-  // matchdauer/wechselzeit (which would desync frozen and newly-generated round start times).
+  // generateGroupRounds to resume geometry generation exactly where the frozen rounds left off.
   function buildGroupTimeline(config, gruppeId, notBeforeTime) {
-    var timeslots = (config.timeslots || []).filter(function (t) { return t.gruppe === gruppeId; });
+    var timeslots = (config.timeslots || []).filter(function (t) { return (t.gruppen || []).indexOf(gruppeId) !== -1; });
     var subWindows = timeslots.reduce(function (acc, t) {
       return acc.concat(cutIntoSubWindows(t, config.blockierte_fenster || []));
     }, []);
@@ -713,16 +738,18 @@
     return statsByPlayer;
   }
 
-  function solveRound(gruppeId, rundenNr, subWindow, roundGeom, verfuegbarIds, statsByPlayer, seed) {
+  function solveRound(gruppeId, rundenNr, assignedCourts, roundGeom, verfuegbarIds, statsByPlayer, seed) {
     verfuegbarIds = verfuegbarIds.slice().sort();
-    var active = calcActive(verfuegbarIds.length, subWindow.courts.length);
+    var courtsNutzbar = assignedCourts.length;
+    var aktive = 4 * courtsNutzbar;
+    var freilosCount = verfuegbarIds.length - aktive;
     verfuegbarIds.forEach(function (p) { statsByPlayer[p] = statsByPlayer[p] || emptyPlayerStats(); });
     var rng = roundRng(seed, gruppenIdSafe(gruppeId), rundenNr);
-    var pool = eligibleByePool(verfuegbarIds, statsByPlayer, active.freilosCount);
-    var initial = greedyConstruct(verfuegbarIds, active.freilosCount, statsByPlayer, rng, active.courtsNutzbar);
+    var pool = eligibleByePool(verfuegbarIds, statsByPlayer, freilosCount);
+    var initial = greedyConstruct(verfuegbarIds, freilosCount, statsByPlayer, rng, courtsNutzbar);
     var solved = localSearch(initial, statsByPlayer, pool, rng, {});
     var matches = solved.plan.courts.map(function (c, idx) {
-      var court = subWindow.courts[idx];
+      var court = assignedCourts[idx];
       return {
         match_id: gruppeId + '_r' + rundenNr + '_c' + court,
         gruppeId: gruppeId, rundenNr: rundenNr, court: court,
@@ -733,8 +760,8 @@
     });
     var round = {
       id: gruppeId + '_r' + rundenNr, gruppeId: gruppeId, rundenNr: rundenNr,
-      subWindowId: subWindow.id, start: roundGeom.start, ende: roundGeom.ende,
-      verfuegbar: verfuegbarIds, courtsNutzbar: active.courtsNutzbar, aktive: active.aktive,
+      subWindowId: roundGeom.subWindowId, start: roundGeom.start, ende: roundGeom.ende,
+      verfuegbar: verfuegbarIds, courtsNutzbar: courtsNutzbar, aktive: aktive,
       freilos: solved.plan.freilos.slice().sort(),
       matches: matches,
       meta: {
@@ -754,42 +781,284 @@
     return stats;
   }
 
-  // Generates ALL rounds for one group from scratch, reusing a frozen prefix (rounds with rundenNr <= frozenUntilRoundNr).
-  // The remaining timeline is built to resume exactly where the frozen rounds left off (in real
-  // clock time), so a matchdauer/wechselzeit change mid-tournament (§7.3) never desyncs frozen
-  // and newly-generated round start times.
-  function generateGroupRounds(config, gruppeId, seed, frozenUntilRoundNr, frozenRounds) {
-    var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
-    var players = {};
-    group.spieler.forEach(function (p) { players[p.id] = p; });
-    var lastFrozen = frozenRounds.length ? frozenRounds[frozenRounds.length - 1] : null;
-    var resumeFrom = lastFrozen ? (lastFrozen.ende + config.zeit.wechselzeit_min) : null;
-    var timeline = buildGroupTimeline(config, gruppeId, resumeFrom);
-    var stats = computeStatsAsOf(config, frozenRounds);
-    var rundenNr = frozenUntilRoundNr;
-    var rounds = frozenRounds.slice();
-    timeline.forEach(function (entry) {
-      entry.rounds.forEach(function (roundGeom) {
-        var verfuegbar = group.spieler
-          .filter(function (p) { return isAvailable(p, roundGeom.start, roundGeom.ende); })
-          .map(function (p) { return p.id; });
-        // no ghost rounds: once nobody in the group is available, the round simply doesn't occur
-        // (§5.3/AC7) -- neither generated nor counted, rather than a round with 0 active/0 freilos.
-        if (verfuegbar.length === 0) return;
-        rundenNr++;
-        var round = solveRound(gruppeId, rundenNr, entry.subWindow, roundGeom, verfuegbar, stats, seed);
-        rounds.push(round);
+  // ============================================================
+  // Anpassung: cross-group court allocation within a shared timeslot
+  // ============================================================
+  // Fairness target is the INDIVIDUAL player, not the group: it is fine for a whole group to get
+  // zero courts in a given round, as long as quote-based demand keeps interleaving groups over
+  // subsequent rounds. Ties are broken deterministically via a seeded RNG (never object/array
+  // iteration order) -- a persistent tie would just mean one side "gets ahead" and loses the next
+  // tie automatically, so no separate anti-starvation rule is needed.
+
+  function timeslotRoundRng(seed, timeslotId, roundIdx) {
+    var key = String(seed) + '::pool::' + timeslotId + '::' + roundIdx;
+    return mulberry32(xmur3(key)());
+  }
+
+  // A group's collective quote: aggregate gespielt/verfuegbar ratio across its present members.
+  // Used to decide, group-by-group, who is even ELIGIBLE to compete for a court this round.
+  function groupQuote(g, statsByGroup) {
+    var stats = statsByGroup[g.gruppeId];
+    var totalGespielt = 0, totalVerf = 0;
+    g.verfuegbar.forEach(function (p) { totalGespielt += stats[p].gespielteRunden; totalVerf += stats[p].verfuegbareRunden; });
+    return totalVerf === 0 ? 0 : totalGespielt / totalVerf;
+  }
+
+  // The shared long-run participation ceiling for THIS round's present groups: the same s_max
+  // formula as computeBalancePreview (structural, headcount-only -- no advance knowledge of total
+  // round count needed), recomputed live each round so it self-adjusts if availability changes
+  // (ab/bis) mid-tournament.
+  function liveShareCeiling(groupsPresent, courtPoolSize) {
+    var nTotal = groupsPresent.reduce(function (s, g) { return s + g.verfuegbar.length; }, 0);
+    if (nTotal === 0) return 0;
+    var globalCap = (4 * courtPoolSize) / nTotal;
+    var minGroupCap = Math.min.apply(null, groupsPresent.map(function (g) {
+      return g.verfuegbar.length > 0 ? (4 * Math.floor(g.verfuegbar.length / 4)) / g.verfuegbar.length : 0;
+    }));
+    return Math.min(globalCap, minGroupCap);
+  }
+
+  // Greedily assigns court COUNTS (not yet specific numbers) to each present group for one round.
+  //
+  // Two-stage process, mirroring §6.2's individual bye-fairness tiering one level up:
+  //   1. Group-level eligibility gate: a group may only bid THIS round if its own collective quote
+  //      so far is at or below the live share ceiling -- a group already ahead of the pool's fair
+  //      share is excluded outright, even if courts sit physically free and it could supply players.
+  //      This is what actually produces leveling: a 4-player group has no internal bye option of its
+  //      own (floor(4/4)=1, no remainder), so without this gate it would simply win every tie against
+  //      a 6-player group forever and never get throttled (see design notes). Using the ceiling
+  //      (rather than "only the single currently-lowest group") lets BOTH groups bid simultaneously
+  //      whenever both are still under their fair share -- which is the common case -- so the pool
+  //      is used at full capacity except in the rounds where leveling genuinely requires idling it.
+  //   2. Within the eligible groups, one court at a time to whichever group's neediest not-yet-
+  //      scheduled quartet has the lowest individual-player quote, until the pool is exhausted or no
+  //      eligible group can supply another four players. Courts the eligible groups can't fill stay
+  //      idle THIS round (§4 "Nivellieren nach unten": idle courts are the accepted cost of leveling,
+  //      not a bug to route around).
+  //
+  // With only one group present, the ceiling equals that group's own structural cap, so stage 1 is a
+  // no-op and stage 2 reduces exactly to floor(verfuegbar/4) capped by the pool size -- i.e. the old
+  // single-group formula -- so this one function is used unconditionally, single- or multi-group.
+  function allocateCourtCounts(groupsPresent, statsByGroup, courtPoolSize, rng) {
+    var ceiling = liveShareCeiling(groupsPresent, courtPoolSize);
+    var eligibleGroups = groupsPresent.filter(function (g) { return groupQuote(g, statsByGroup) <= ceiling + 1e-9; });
+    if (eligibleGroups.length === 0) eligibleGroups = groupsPresent; // degenerate guard, should not occur
+
+    var remaining = courtPoolSize;
+    var scheduled = {};
+    eligibleGroups.forEach(function (g) { scheduled[g.gruppeId] = []; });
+
+    function neediestQuartet(gruppeId, verfuegbar) {
+      var already = scheduled[gruppeId];
+      var unscheduled = verfuegbar.filter(function (p) { return already.indexOf(p) === -1; });
+      if (unscheduled.length < 4) return null;
+      var stats = statsByGroup[gruppeId];
+      var sorted = unscheduled.slice().sort(function (a, b) {
+        return quoteOf(stats[a]) - quoteOf(stats[b]) || (a < b ? -1 : a > b ? 1 : 0);
+      });
+      return sorted.slice(0, 4);
+    }
+
+    while (remaining > 0) {
+      var candidates = [];
+      eligibleGroups.forEach(function (g) {
+        var quartet = neediestQuartet(g.gruppeId, g.verfuegbar);
+        if (!quartet) return;
+        var stats = statsByGroup[g.gruppeId];
+        var avgQuote = quartet.reduce(function (s, p) { return s + quoteOf(stats[p]); }, 0) / 4;
+        candidates.push({ gruppeId: g.gruppeId, quartet: quartet, avgQuote: avgQuote });
+      });
+      if (candidates.length === 0) break;
+      var minQuote = Math.min.apply(null, candidates.map(function (c) { return c.avgQuote; }));
+      var tied = candidates.filter(function (c) { return c.avgQuote === minQuote; });
+      var winner = tied.length === 1 ? tied[0] : tied[Math.floor(rng() * tied.length)];
+      scheduled[winner.gruppeId] = scheduled[winner.gruppeId].concat(winner.quartet);
+      remaining--;
+    }
+
+    var result = {};
+    groupsPresent.forEach(function (g) { result[g.gruppeId] = (scheduled[g.gruppeId] ? scheduled[g.gruppeId].length : 0) / 4; });
+    return result;
+  }
+
+  // Maps court COUNTS to actual court NUMBERS, preferring a group's previous-round numbers when its
+  // count hasn't changed -- unnecessary court-hopping is friction with zero benefit on tournament day.
+  function assignCourtNumbers(courtPool, countsByGroup, previousAssignment) {
+    var available = courtPool.slice();
+    var result = {};
+    var pending = [];
+    Object.keys(countsByGroup).sort().forEach(function (gruppeId) {
+      var count = countsByGroup[gruppeId];
+      if (count === 0) { result[gruppeId] = []; return; }
+      var prev = (previousAssignment && previousAssignment[gruppeId]) || [];
+      var prevStillFree = prev.length === count && prev.every(function (c) { return available.indexOf(c) !== -1; });
+      if (prevStillFree) {
+        result[gruppeId] = prev.slice().sort(function (a, b) { return a - b; });
+        prev.forEach(function (c) { available.splice(available.indexOf(c), 1); });
+      } else {
+        pending.push({ gruppeId: gruppeId, count: count });
+      }
+    });
+    pending.forEach(function (g) {
+      available.sort(function (a, b) { return a - b; });
+      result[g.gruppeId] = available.splice(0, g.count);
+    });
+    return result;
+  }
+
+  // One timeslot's chronological round geometry (shared by every group listed in it), optionally
+  // clipped to resume after `notBeforeTime` -- used when part of this timeslot is already frozen for
+  // at least one of its groups, so frozen and newly-generated rounds never desync in wall-clock time.
+  function timeslotRoundGeometry(config, timeslot, notBeforeTime) {
+    var subWindows = cutIntoSubWindows(timeslot, config.blockierte_fenster || []);
+    if (notBeforeTime != null) {
+      subWindows = subWindows.map(function (sw) {
+        if (sw.bis <= notBeforeTime) return null;
+        if (sw.von < notBeforeTime) {
+          var clipped = deepClone(sw);
+          clipped.von = notBeforeTime;
+          clipped.dauer = clipped.bis - clipped.von;
+          return clipped;
+        }
+        return sw;
+      }).filter(Boolean);
+    }
+    var rounds = [];
+    subWindows.forEach(function (sw) {
+      var calc = calcRounds(sw.dauer, config.zeit.matchdauer_min, config.zeit.wechselzeit_min);
+      calc.rounds.forEach(function (r) {
+        rounds.push({ subWindowId: sw.id, start: sw.von + r.start, ende: sw.von + r.ende });
       });
     });
     return rounds;
   }
 
-  function generatePlan(config, seed) {
-    var groups = {};
+  // The master generator: walks every timeslot in chronological order; within a timeslot, walks its
+  // rounds and -- whenever 2+ groups are listed -- runs the cross-group court allocator before
+  // falling through to the existing, UNCHANGED per-group pairing step (solveRound). A timeslot with
+  // only one group reduces exactly to the old per-group-independent behaviour.
+  // frozenByGroup: { gruppeId: { frozenUntilRoundNr, frozenRounds } } -- frozenRounds are kept as-is,
+  // never touched; frozenUntilRoundNr seeds that group's own rundenNr counter.
+  function generatePlanFromFrozenState(config, seed, frozenByGroup) {
+    var groupsById = {};
+    (config.gruppen || []).forEach(function (g) { groupsById[g.id] = g; });
+
+    var rundenNrByGroup = {}, roundsByGroup = {}, statsByGroup = {};
     (config.gruppen || []).forEach(function (g) {
-      groups[g.id] = { rounds: generateGroupRounds(config, g.id, seed, 0, []) };
+      var fz = frozenByGroup[g.id] || { frozenUntilRoundNr: 0, frozenRounds: [] };
+      rundenNrByGroup[g.id] = fz.frozenUntilRoundNr;
+      roundsByGroup[g.id] = fz.frozenRounds.slice();
+      statsByGroup[g.id] = computeStatsAsOf(config, fz.frozenRounds);
     });
+
+    var timeslots = (config.timeslots || []).slice().sort(function (a, b) { return a.von - b.von; });
+
+    timeslots.forEach(function (timeslot) {
+      var participantIds = (timeslot.gruppen || []).filter(function (gid) { return groupsById[gid]; });
+      if (participantIds.length === 0) return;
+
+      // this timeslot's freeze point = the LATEST frozen point among its participants (a group
+      // with no frozen rounds here simply doesn't constrain it).
+      var notBefore = null;
+      participantIds.forEach(function (gid) {
+        var fz = frozenByGroup[gid];
+        if (!fz || !fz.frozenRounds.length) return;
+        var mine = fz.frozenRounds.filter(function (r) { return r.subWindowId && r.subWindowId.indexOf(timeslot.id + '_sw') === 0; });
+        if (!mine.length) return;
+        var lastEnde = Math.max.apply(null, mine.map(function (r) { return r.ende; }));
+        var resumeFrom = lastEnde + config.zeit.wechselzeit_min;
+        notBefore = notBefore == null ? resumeFrom : Math.max(notBefore, resumeFrom);
+      });
+
+      var geometry = timeslotRoundGeometry(config, timeslot, notBefore);
+      var previousAssignment = null;
+      var timeslotRoundIdx = 0;
+
+      geometry.forEach(function (roundGeom) {
+        timeslotRoundIdx++;
+        var groupsPresent = [];
+        participantIds.forEach(function (gid) {
+          var group = groupsById[gid];
+          var verfuegbar = group.spieler
+            .filter(function (p) { return isAvailable(p, roundGeom.start, roundGeom.ende); })
+            .map(function (p) { return p.id; });
+          if (verfuegbar.length > 0) {
+            // stats entries are normally created lazily inside solveRound -- but the cross-group
+            // allocator below reads quote() BEFORE solveRound runs, so seed them here first.
+            verfuegbar.forEach(function (p) { statsByGroup[gid][p] = statsByGroup[gid][p] || emptyPlayerStats(); });
+            groupsPresent.push({ gruppeId: gid, verfuegbar: verfuegbar.sort() });
+          }
+        });
+        if (groupsPresent.length === 0) return; // no ghost rounds (§5.3/AC7): nobody at all present
+
+        var rng = timeslotRoundRng(seed, timeslot.id, timeslotRoundIdx);
+        var counts = allocateCourtCounts(groupsPresent, statsByGroup, timeslot.courts.length, rng);
+        var courtNumbers = assignCourtNumbers(timeslot.courts, counts, previousAssignment);
+        previousAssignment = courtNumbers;
+
+        groupsPresent.forEach(function (g) {
+          var assignedCourts = courtNumbers[g.gruppeId] || [];
+          rundenNrByGroup[g.gruppeId]++;
+          var round = solveRound(g.gruppeId, rundenNrByGroup[g.gruppeId], assignedCourts, roundGeom, g.verfuegbar, statsByGroup[g.gruppeId], seed);
+          roundsByGroup[g.gruppeId].push(round);
+        });
+      });
+    });
+
+    var groups = {};
+    (config.gruppen || []).forEach(function (g) { groups[g.id] = { rounds: roundsByGroup[g.id] }; });
     return { groups: groups };
+  }
+
+  function generatePlan(config, seed) {
+    var frozenByGroup = {};
+    (config.gruppen || []).forEach(function (g) { frozenByGroup[g.id] = { frozenUntilRoundNr: 0, frozenRounds: [] }; });
+    return generatePlanFromFrozenState(config, seed, frozenByGroup);
+  }
+
+  // §4 "Was der Ausgleich kostet" -- pure preview, no effect on scheduling. Shown in the UI whenever
+  // a timeslot lists 2+ groups.
+  function computeBalancePreview(config, timeslot) {
+    var groups = (timeslot.gruppen || []).map(function (gid) {
+      return (config.gruppen || []).filter(function (g) { return g.id === gid; })[0];
+    }).filter(Boolean);
+    if (groups.length < 2) return null;
+
+    var courtsTotal = timeslot.courts.length;
+    var nTotal = groups.reduce(function (sum, g) { return sum + g.spieler.length; }, 0);
+    var globalCap = nTotal > 0 ? (4 * courtsTotal) / nTotal : 0;
+    var perGroup = groups.map(function (g) {
+      var cap = g.spieler.length > 0 ? (4 * Math.floor(g.spieler.length / 4)) / g.spieler.length : 0;
+      return { gruppeId: g.id, n: g.spieler.length, cap: cap, courtsUnbalanced: Math.floor(g.spieler.length / 4) };
+    });
+    var minGroupCap = Math.min.apply(null, perGroup.map(function (c) { return c.cap; }));
+    var sMax = Math.min(globalCap, minGroupCap);
+
+    var subWindows = cutIntoSubWindows(timeslot, config.blockierte_fenster || []);
+    var totalRounds = subWindows.reduce(function (sum, sw) {
+      return sum + calcRounds(sw.dauer, config.zeit.matchdauer_min, config.zeit.wechselzeit_min).runden;
+    }, 0);
+
+    var meanCourtsUnbalanced = perGroup.reduce(function (sum, c) { return sum + c.courtsUnbalanced; }, 0);
+    var meanCourtsBalanced = sMax * nTotal / 4;
+
+    var perGroupRounds = perGroup.map(function (c) {
+      return {
+        gruppeId: c.gruppeId,
+        roundsUnbalanced: Math.round(c.cap * totalRounds),
+        roundsBalanced: Math.round(sMax * totalRounds)
+      };
+    });
+
+    var mergedCourtsUsable = Math.floor(nTotal / 4);
+    var mergedShare = nTotal > 0 ? (4 * mergedCourtsUsable) / nTotal : 0;
+
+    return {
+      sMax: sMax, totalRounds: totalRounds,
+      meanCourtsBalanced: meanCourtsBalanced, meanCourtsUnbalanced: meanCourtsUnbalanced,
+      perGroupRounds: perGroupRounds,
+      mergeSuggestion: { share: mergedShare, courtsUsable: mergedCourtsUsable, betterThanBalanced: mergedShare > sMax + 1e-9 }
+    };
   }
 
   // ============================================================
@@ -842,22 +1111,61 @@
     return { firstAffectedRoundNr: firstAffectedRoundNr, roundDiffs: roundDiffs };
   }
 
-  // fromRoundNrByGroup: { gruppeId: firstRoundNrToRegenerate }. Groups not present keep their existing rounds untouched.
+  // fromRoundNrByGroup: { gruppeId: firstRoundNrToRegenerate }, per group, own numbering. Groups
+  // sharing a not-yet-frozen timeslot are coupled -- their court allocation was decided jointly, so
+  // regenerating one without the other would desync the pool. This is handled by computing each
+  // TIMESLOT's real freeze point as the latest of its participants' requests (a sibling's already-
+  // frozen rounds effectively upgrade this group's own frozen boundary too, never the reverse: a
+  // played round is never retroactively reopened). A group missing from fromRoundNrByGroup defaults
+  // to its own current status, so partial requests are still safe.
   function replan(config, plan, results, fromRoundNrByGroup, playersById) {
-    var newGroups = {};
-    var diffs = {};
-    Object.keys(fromRoundNrByGroup || {}).forEach(function (gruppeId) {
-      var frozenUntil = fromRoundNrByGroup[gruppeId] - 1;
-      var oldRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
-      var frozenRounds = oldRounds.filter(function (r) { return r.rundenNr <= frozenUntil; });
-      var newRounds = generateGroupRounds(config, gruppeId, config.meta.seed, frozenUntil, frozenRounds);
-      diffs[gruppeId] = computeDiff(oldRounds, newRounds, frozenUntil + 1, playersById);
-      newGroups[gruppeId] = { rounds: newRounds };
-    });
+    var oldRoundsByGroup = {};
     (config.gruppen || []).forEach(function (g) {
-      if (!newGroups[g.id]) newGroups[g.id] = plan.groups[g.id];
+      oldRoundsByGroup[g.id] = (plan.groups[g.id] || { rounds: [] }).rounds;
     });
-    return { plan: { groups: newGroups }, diffs: diffs };
+
+    var requestedFrozenUntil = {};
+    (config.gruppen || []).forEach(function (g) {
+      var requested = (fromRoundNrByGroup && fromRoundNrByGroup[g.id] != null) ? fromRoundNrByGroup[g.id] : getGroupStatus(plan, results, g.id).currentRound;
+      requestedFrozenUntil[g.id] = requested - 1;
+    });
+
+    function frozenThroughTime(gid) {
+      var frozenUntil = requestedFrozenUntil[gid];
+      if (frozenUntil <= 0) return null;
+      var round = oldRoundsByGroup[gid].filter(function (r) { return r.rundenNr === frozenUntil; })[0];
+      return round ? round.ende : null;
+    }
+
+    var timeslotFreezeTime = {};
+    (config.timeslots || []).forEach(function (t) {
+      var maxTime = null;
+      (t.gruppen || []).forEach(function (gid) {
+        var time = frozenThroughTime(gid);
+        if (time != null) maxTime = maxTime == null ? time : Math.max(maxTime, time);
+      });
+      timeslotFreezeTime[t.id] = maxTime;
+    });
+
+    var frozenByGroup = {};
+    (config.gruppen || []).forEach(function (g) {
+      var frozenRounds = oldRoundsByGroup[g.id].filter(function (r) {
+        var tsId = r.subWindowId.split('_sw')[0];
+        var freezeTime = timeslotFreezeTime[tsId];
+        return freezeTime != null && r.ende <= freezeTime;
+      });
+      var frozenUntilRoundNr = frozenRounds.length ? Math.max.apply(null, frozenRounds.map(function (r) { return r.rundenNr; })) : 0;
+      frozenByGroup[g.id] = { frozenUntilRoundNr: frozenUntilRoundNr, frozenRounds: frozenRounds };
+    });
+
+    var newPlan = generatePlanFromFrozenState(config, config.meta.seed, frozenByGroup);
+
+    var diffs = {};
+    (config.gruppen || []).forEach(function (g) {
+      diffs[g.id] = computeDiff(oldRoundsByGroup[g.id], newPlan.groups[g.id].rounds, frozenByGroup[g.id].frozenUntilRoundNr + 1, playersById);
+    });
+
+    return { plan: newPlan, diffs: diffs };
   }
 
   // §7.3 -- shift not-yet-started rounds later, or shorten remaining matches. Both are previewed before commit.
@@ -1263,10 +1571,16 @@
     fold: fold, levenshtein: levenshtein,
     // plan lifecycle
     generatePlan: generatePlan,
+    generatePlanFromFrozenState: generatePlanFromFrozenState,
     replan: replan,
     shiftSchedule: shiftSchedule,
     applyShift: applyShift,
     shortenMatches: shortenMatches,
+    // Anpassung: cross-group court allocation (exposed for testing)
+    allocateCourtCounts: allocateCourtCounts,
+    assignCourtNumbers: assignCourtNumbers,
+    timeslotRoundGeometry: timeslotRoundGeometry,
+    computeBalancePreview: computeBalancePreview,
     // ranking
     computeRanking: computeRanking,
     computeSpanne: computeSpanne,
@@ -1740,15 +2054,34 @@ App.Views.Setup = (function () {
     (config.gruppen || []).forEach(function (g) { html += renderGroup(g); });
     html += '<button data-action="add-group">+ Gruppe hinzufügen</button></div>';
 
-    html += '<div class="panel" style="margin-bottom:1rem"><h2>Timeslots</h2><table><thead><tr><th>Von</th><th>Bis</th><th>Gruppe</th><th>Courts</th><th></th></tr></thead><tbody>';
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Timeslots</h2>' +
+      '<p style="color:var(--text-dim);margin-top:0">Mehrere Gruppen im selben Timeslot teilen sich dessen Courts als gemeinsamen Pool -- die Spielzeit wird dann automatisch fair zwischen ihren Spielern ausgeglichen (Court-Zuteilung pro Runde, nicht mehr fest). Soll eine Gruppe exklusiv bleiben, gehört sie in einen eigenen Timeslot.</p>' +
+      '<table><thead><tr><th>Von</th><th>Bis</th><th>Gruppen</th><th>Courts</th><th></th></tr></thead><tbody>';
     (config.timeslots || []).forEach(function (t, i) {
       html += '<tr>' +
         '<td><input type="time" data-ts-idx="' + i + '" data-ts-field="von" value="' + Engine.toHHMM(t.von) + '"></td>' +
         '<td><input type="time" data-ts-idx="' + i + '" data-ts-field="bis" value="' + Engine.toHHMM(t.bis) + '"></td>' +
-        '<td><select data-ts-idx="' + i + '" data-ts-field="gruppe">' + (config.gruppen || []).map(function (g) { return '<option value="' + g.id + '"' + (g.id === t.gruppe ? ' selected' : '') + '>' + App.Util.escapeHtml(g.name) + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (config.gruppen || []).map(function (g) {
+          return '<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" data-ts-idx="' + i + '" data-ts-gruppe="' + g.id + '" ' + ((t.gruppen || []).indexOf(g.id) !== -1 ? 'checked' : '') + '> <span class="group-badge" style="--group-accent:' + g.accentColor + '">' + App.Util.escapeHtml(g.id) + '</span></label>';
+        }).join('') + '</td>' +
         '<td>' + (config.courts || []).map(function (c) { return '<label style="margin-right:6px"><input type="checkbox" data-ts-idx="' + i + '" data-ts-court="' + c + '" ' + ((t.courts || []).indexOf(c) !== -1 ? 'checked' : '') + '> ' + c + '</label>'; }).join('') + '</td>' +
         '<td><button data-action="remove-ts" data-idx="' + i + '">Entfernen</button></td>' +
         '</tr>';
+      var balance = Engine.computeBalancePreview(config, t);
+      if (balance) {
+        html += '<tr><td colspan="5"><div class="banner banner--warn" style="margin:0">';
+        html += '<strong>Balance-Vorschau für Timeslot ' + (t.id || i) + ':</strong> ';
+        html += 'Fairer Anteil s_max = ' + (balance.sMax * 100).toFixed(1) + '% je Spieler (' + balance.totalRounds + ' Runden im Timeslot). ';
+        html += 'Court-Auslastung: ohne Ausgleich Ø ' + balance.meanCourtsUnbalanced.toFixed(2) + ', mit Ausgleich Ø ' + balance.meanCourtsBalanced.toFixed(2) + ' Courts.<br>';
+        html += balance.perGroupRounds.map(function (pr) {
+          var lost = pr.roundsUnbalanced - pr.roundsBalanced;
+          return 'Gruppe ' + pr.gruppeId + ': ' + pr.roundsBalanced + ' Runden (statt ' + pr.roundsUnbalanced + ' ohne Ausgleich' + (lost > 0 ? ', -' + lost : '') + ')';
+        }).join(' &middot; ');
+        if (balance.mergeSuggestion.betterThanBalanced) {
+          html += '<br>Strukturell besser: Diese Gruppen in einer einzigen Gruppe zusammenlegen ergäbe ' + (balance.mergeSuggestion.share * 100).toFixed(1) + '% je Spieler (' + balance.mergeSuggestion.courtsUsable + ' Courts nutzbar) -- mehr Spielzeit für alle als der Ausgleich unter getrennten Gruppen liefern kann.';
+        }
+        html += '</div></td></tr>';
+      }
     });
     html += '</tbody></table><button data-action="add-ts">+ Timeslot hinzufügen</button></div>';
 
@@ -1782,7 +2115,14 @@ App.Views.Setup = (function () {
         App.State.set(state); App.Router.render();
       } else if (t.dataset.tsIdx != null && t.dataset.tsField) {
         var ts = config.timeslots[t.dataset.tsIdx];
-        ts[t.dataset.tsField] = t.dataset.tsField === 'gruppe' ? t.value : Engine.toMin(t.value);
+        ts[t.dataset.tsField] = Engine.toMin(t.value);
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.tsIdx != null && t.dataset.tsGruppe != null) {
+        var tsG = config.timeslots[t.dataset.tsIdx];
+        tsG.gruppen = tsG.gruppen || [];
+        var gIdx = tsG.gruppen.indexOf(t.dataset.tsGruppe);
+        if (t.checked && gIdx === -1) tsG.gruppen.push(t.dataset.tsGruppe);
+        if (!t.checked && gIdx !== -1) tsG.gruppen.splice(gIdx, 1);
         App.State.set(state); App.Router.render();
       } else if (t.dataset.tsIdx != null && t.dataset.tsCourt != null) {
         var ts2 = config.timeslots[t.dataset.tsIdx];
@@ -1820,7 +2160,8 @@ App.Views.Setup = (function () {
       } else if (action === 'remove-group') {
         if (!confirm('Gruppe wirklich entfernen?')) return;
         config.gruppen = config.gruppen.filter(function (g) { return g.id !== t.dataset.gid; });
-        config.timeslots = config.timeslots.filter(function (ts) { return ts.gruppe !== t.dataset.gid; });
+        config.timeslots.forEach(function (ts) { ts.gruppen = (ts.gruppen || []).filter(function (gid) { return gid !== t.dataset.gid; }); });
+        config.timeslots = config.timeslots.filter(function (ts) { return (ts.gruppen || []).length > 0; });
       } else if (action === 'remove-player') {
         var grpR = config.gruppen.filter(function (g) { return g.id === t.dataset.gid; })[0];
         grpR.spieler = grpR.spieler.filter(function (p) { return p.id !== t.dataset.pid; });
@@ -1838,7 +2179,7 @@ App.Views.Setup = (function () {
       } else if (action === 'add-ts') {
         config.timeslots = config.timeslots || [];
         var firstGroup = (config.gruppen[0] || {}).id;
-        config.timeslots.push({ id: App.Util.uid('ts'), von: config.zeit.start, bis: config.zeit.ende, gruppe: firstGroup, courts: (config.courts || []).slice() });
+        config.timeslots.push({ id: App.Util.uid('ts'), von: config.zeit.start, bis: config.zeit.ende, gruppen: firstGroup ? [firstGroup] : [], courts: (config.courts || []).slice() });
       } else if (action === 'remove-ts') {
         config.timeslots.splice(parseInt(t.dataset.idx, 10), 1);
       } else if (action === 'generate-plan') {

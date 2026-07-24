@@ -48,8 +48,7 @@
     }
   ],
   "timeslots": [
-    { "id": "tsA1", "von": "14:00", "bis": "15:30", "gruppe": "A", "courts": [1, 2] },
-    { "id": "tsA2", "von": "15:50", "bis": "18:00", "gruppe": "A", "courts": [1, 2, 3] },
-    { "id": "tsB1", "von": "14:00", "bis": "15:45", "gruppe": "B", "courts": [3] }
+    { "id": "ts1", "von": "14:00", "bis": "15:30", "gruppen": ["A", "B"], "courts": [1, 2, 3] },
+    { "id": "ts2", "von": "15:50", "bis": "18:00", "gruppen": ["A"], "courts": [1, 2, 3] }
   ]
 }
