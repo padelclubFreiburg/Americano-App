@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "name": "Community Americano Orschweier",
+    "datum": "2026-07-25",
+    "seed": 20260725
+  },
+  "zeit": {
+    "start": "14:00",
+    "ende": "18:00",
+    "matchdauer_min": 12,
+    "wechselzeit_min": 3
+  },
+  "courts": [1, 2, 3],
+  "blockierte_fenster": [
+    { "von": "15:30", "bis": "15:50", "bezeichnung": "Tombola" }
+  ],
+  "scoring": {
+    "modus": "zeit",
+    "max_punkte_plausibilitaet": 40,
+    "mindest_runden_wertung": 3
+  },
+  "gruppen": [
+    {
+      "id": "A",
+      "name": "Gruppe A",
+      "accentColor": "#e63946",
+      "spieler": [
+        { "id": "p001", "name": "Yannick Lawson" },
+        { "id": "p002", "name": "Jana Koppermann", "ab": "15:00" },
+        { "id": "p003", "name": "Dino Saggiomo", "bis": "16:30" },
+        { "id": "p004", "name": "Adrian Sexauer" },
+        { "id": "p005", "name": "Michael Meier" },
+        { "id": "p006", "name": "Selina Wagner" },
+        { "id": "p007", "name": "Timo Bucher" },
+        { "id": "p008", "name": "Nora Fankhauser" }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Gruppe B",
+      "accentColor": "#4f8cff",
+      "spieler": [
+        { "id": "p009", "name": "Michael Meier" },
+        { "id": "p010", "name": "Lea Brunner" },
+        { "id": "p011", "name": "Kevin Zbinden" },
+        { "id": "p012", "name": "Priska Rutz" }
+      ]
+    }
+  ],
+  "timeslots": [
+    { "id": "tsA1", "von": "14:00", "bis": "15:30", "gruppe": "A", "courts": [1, 2] },
+    { "id": "tsA2", "von": "15:50", "bis": "18:00", "gruppe": "A", "courts": [1, 2, 3] },
+    { "id": "tsB1", "von": "14:00", "bis": "15:45", "gruppe": "B", "courts": [3] }
+  ]
+}

@@ -1,0 +1,3160 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Americano Turnier-App</title>
+<style id="tokens">
+  :root {
+    --bg: #0f1115;
+    --bg-panel: #171a21;
+    --bg-panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #f2f4f8;
+    --text-dim: #9aa3b2;
+    --accent: #4f8cff;
+    --ok: #3ddc84;
+    --warn: #ffb020;
+    --danger: #ff5566;
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+    --space-5: 24px; --space-6: 32px; --space-7: 48px;
+    --font-base: 15px;
+    --font-control-h1: 22px;
+    --font-display-name: 34px;
+    --font-display-round: 28px;
+    --font-display-countdown: 128px;
+    --radius: 10px;
+    --timer-neutral: #1f232c;
+    --timer-last-minute: #7a2a00;
+    --timer-final-seconds: #a30000;
+    --timer-expired: #c60030;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: var(--font-base);
+  }
+  h1, h2, h3 { margin: 0 0 var(--space-3) 0; font-weight: 600; }
+  button {
+    font: inherit; color: var(--text); background: var(--bg-panel-2);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: var(--space-2) var(--space-4); cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d11; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea {
+    font: inherit; color: var(--text); background: var(--bg-panel-2);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3);
+  }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+  .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); }
+  .group-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 12px;
+    background: var(--group-accent, #555); color: #fff;
+  }
+  .banner {
+    padding: var(--space-3) var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);
+  }
+  .banner--danger { background: #3a1420; border: 1px solid var(--danger); }
+  .banner--warn { background: #3a2c10; border: 1px solid var(--warn); }
+  .no-print { }
+</style>
+<style id="control-view">
+  body[data-view="control"] #app-root { max-width: 1400px; margin: 0 auto; padding: var(--space-5); }
+  body[data-view="control"] nav.tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); flex-wrap: wrap; }
+  body[data-view="control"] nav.tabs a {
+    color: var(--text-dim); text-decoration: none; padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius); border: 1px solid transparent;
+  }
+  body[data-view="control"] nav.tabs a.active { color: var(--text); border-color: var(--border); background: var(--bg-panel); }
+</style>
+<style id="display-view">
+  body[data-view="display"] { overflow: hidden; height: 100vh; }
+  body[data-view="display"] #app-root {
+    height: 100vh; display: flex; flex-direction: column; padding: var(--space-5); gap: var(--space-4);
+  }
+  .display-header { display: flex; justify-content: space-between; align-items: baseline; }
+  .display-countdown { font-size: var(--font-display-countdown); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .display-round-label { font-size: var(--font-display-round); color: var(--text-dim); }
+  .court-grid { flex: 1; display: grid; gap: var(--space-4); grid-auto-rows: 1fr; }
+  .court-tile { background: var(--bg-panel); border: 2px solid var(--border); border-radius: var(--radius); padding: var(--space-4); display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); }
+  .court-tile .court-num { font-size: 20px; color: var(--text-dim); }
+  .court-tile .team { font-size: var(--font-display-name); font-weight: 700; }
+  .court-tile .vs { color: var(--text-dim); font-size: 20px; }
+  .bye-list { font-size: 20px; color: var(--text-dim); }
+</style>
+<style id="timer-stages">
+  .timer--neutral { background: var(--timer-neutral); }
+  .timer--last-minute { background: var(--timer-last-minute); }
+  .timer--final-seconds { background: var(--timer-final-seconds); animation: timer-pulse 1s ease-in-out infinite; }
+  .timer--expired { background: var(--timer-expired); animation: timer-blink .6s steps(1) infinite; }
+  @keyframes timer-pulse { 0%,100% { opacity: 1; } 50% { opacity: .75; } }
+  @keyframes timer-blink { 0%,49% { opacity: 1; } 50%,100% { opacity: .3; } }
+</style>
+<style id="print">
+  @media print {
+    .no-print, nav.tabs, .toolbar, .kiosk-controls { display: none !important; }
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; color: #000; }
+    .panel { border: none; }
+    .court-page { break-after: page; page-break-after: always; }
+    .court-page:last-child { break-after: auto; }
+    .round-block { break-inside: avoid; }
+    .group-badge, .accent { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body data-view="control">
+<div id="app-root"><p style="padding:2rem;color:var(--text-dim)">Lade Americano Turnier-App…</p></div>
+
+<script id="engine">
+// Americano Turnier-App -- Engine (pure, no I/O). See Bau-Plan section "Engine -- data model & algorithms".
+// Exposes a single global: Engine (or module.exports under Node, for testing).
+(function (root, factory) {
+  var mod = factory();
+  if (typeof module === 'object' && module.exports) { module.exports = mod; }
+  root.Engine = mod;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ============================================================
+  // lib-utils
+  // ============================================================
+
+  function toMin(hhmm) {
+    if (typeof hhmm === 'number') return hhmm;
+    var parts = String(hhmm).split(':');
+    return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+  }
+  function toHHMM(min) {
+    min = Math.round(min);
+    var h = Math.floor(min / 60) % 24;
+    var m = ((min % 60) + 60) % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+
+  // xmur3: string -> 32-bit hash generator (used to seed mulberry32 and for the lot tiebreak)
+  function xmur3(str) {
+    var h = 1779033703 ^ str.length;
+    for (var i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function () {
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      h ^= h >>> 16;
+      return h >>> 0;
+    };
+  }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Per-round RNG derivation (Bau-Plan / spec 6.1): NEVER include plan version in the key.
+  function roundRng(seed, gruppenId, rundenNr) {
+    var key = String(seed) + '::' + gruppenId + '::' + rundenNr;
+    return mulberry32(xmur3(key)());
+  }
+  function lotValue(seed, playerId) {
+    var key = String(seed) + '::lot::' + playerId;
+    return xmur3(key)();
+  }
+
+  function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  function seededShuffle(arr, rng) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function variance(nums) {
+    if (nums.length === 0) return 0;
+    var mean = nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
+    var sq = nums.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+    return sq / nums.length;
+  }
+
+  function fold(s) {
+    return String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9 ]/g, '');
+  }
+
+  // classic iterative Levenshtein, with an early-exit prune (distance > 1 can't happen if length diff > 1)
+  function levenshtein(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return 2; // caller only cares whether it's <=1
+    var m = a.length, n = b.length;
+    var dp = new Array(n + 1);
+    for (var j = 0; j <= n; j++) dp[j] = j;
+    for (var i = 1; i <= m; i++) {
+      var prev = dp[0]; dp[0] = i;
+      for (j = 1; j <= n; j++) {
+        var tmp = dp[j];
+        dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+        prev = tmp;
+      }
+    }
+    return dp[n];
+  }
+
+  // ============================================================
+  // model helpers (§2 identity)
+  // ============================================================
+
+  function assignPlayerIds(rawPlayers, startIndex) {
+    // rawPlayers: [{name, ab?, bis?}] -> [{id, name, ab?, bis?}]
+    var out = [];
+    var n = startIndex || 1;
+    rawPlayers.forEach(function (p) {
+      var id = 'p' + String(n++).padStart(3, '0');
+      var entry = { id: id, name: p.name };
+      if (p.ab != null) entry.ab = p.ab;
+      if (p.bis != null) entry.bis = p.bis;
+      out.push(entry);
+    });
+    return out;
+  }
+
+  function detectDuplicateNames(players) {
+    // players: [{id, name}] (single group or whole tournament, caller decides scope)
+    var byName = {};
+    players.forEach(function (p) {
+      var key = fold(p.name);
+      (byName[key] = byName[key] || []).push(p.id);
+    });
+    var dups = [];
+    Object.keys(byName).forEach(function (key) {
+      if (byName[key].length > 1) {
+        dups.push({ name: players.filter(function (p) { return fold(p.name) === key; })[0].name, ids: byName[key] });
+      }
+    });
+    return dups;
+  }
+
+  // parse the §3 quick-entry textarea format:
+  //   Vorname Nachname
+  //   Vorname Nachname; ab=15:00
+  //   Vorname Nachname; bis=16:30
+  //   Vorname Nachname; ab=15:00; bis=16:30
+  function parseQuickEntry(text) {
+    return String(text).split(/\r?\n/).map(function (line) { return line.trim(); })
+      .filter(function (l) { return l.length > 0; })
+      .map(function (line) {
+        var parts = line.split(';').map(function (s) { return s.trim(); });
+        var name = parts[0];
+        var entry = { name: name };
+        for (var i = 1; i < parts.length; i++) {
+          var kv = parts[i].split('=').map(function (s) { return s.trim(); });
+          if (kv[0] === 'ab') entry.ab = kv[1];
+          if (kv[0] === 'bis') entry.bis = kv[1];
+        }
+        return entry;
+      });
+  }
+
+  // ============================================================
+  // config normalization (JSON "HH:MM" strings <-> internal minute-integers)
+  // ============================================================
+
+  function normalizeConfig(raw) {
+    var cfg = deepClone(raw);
+    cfg.zeit.start = toMin(cfg.zeit.start);
+    cfg.zeit.ende = toMin(cfg.zeit.ende);
+    (cfg.blockierte_fenster || []).forEach(function (b) { b.von = toMin(b.von); b.bis = toMin(b.bis); });
+    (cfg.gruppen || []).forEach(function (g) {
+      (g.spieler || []).forEach(function (p) {
+        if (p.ab != null) p.ab = toMin(p.ab);
+        if (p.bis != null) p.bis = toMin(p.bis);
+      });
+    });
+    (cfg.timeslots || []).forEach(function (t) { t.von = toMin(t.von); t.bis = toMin(t.bis); });
+    if (cfg.scoring.mindest_runden_wertung == null) cfg.scoring.mindest_runden_wertung = 3;
+    if (cfg.scoring.max_punkte_plausibilitaet == null) cfg.scoring.max_punkte_plausibilitaet = 40;
+    return cfg;
+  }
+
+  function denormalizeConfig(cfg) {
+    var raw = deepClone(cfg);
+    raw.zeit.start = toHHMM(raw.zeit.start);
+    raw.zeit.ende = toHHMM(raw.zeit.ende);
+    (raw.blockierte_fenster || []).forEach(function (b) { b.von = toHHMM(b.von); b.bis = toHHMM(b.bis); });
+    (raw.gruppen || []).forEach(function (g) {
+      (g.spieler || []).forEach(function (p) {
+        if (p.ab != null) p.ab = toHHMM(p.ab);
+        if (p.bis != null) p.bis = toHHMM(p.bis);
+      });
+    });
+    (raw.timeslots || []).forEach(function (t) { t.von = toHHMM(t.von); t.bis = toHHMM(t.bis); });
+    return raw;
+  }
+
+  // ============================================================
+  // validation (§4) -- operates on a NORMALIZED config
+  // ============================================================
+
+  function rangesOverlap(aStart, aEnd, bStart, bEnd) { return aStart < bEnd && bStart < aEnd; }
+
+  function validateConfig(config) {
+    var errors = [];
+    var warnings = [];
+    var groupIds = (config.gruppen || []).map(function (g) { return g.id; });
+    var courtSet = {};
+    (config.courts || []).forEach(function (c) { courtSet[c] = true; });
+
+    // --- hard errors ---
+    (config.timeslots || []).forEach(function (t, i) {
+      if (groupIds.indexOf(t.gruppe) === -1) {
+        errors.push({ code: 'timeslot_unknown_group', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' verweist auf unbekannte Gruppe "' + t.gruppe + '".' });
+      }
+      if (t.von < config.zeit.start || t.bis > config.zeit.ende) {
+        errors.push({ code: 'timeslot_outside_tournament', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' liegt ausserhalb ' + toHHMM(config.zeit.start) + '-' + toHHMM(config.zeit.ende) + '.' });
+      }
+      (t.courts || []).forEach(function (c) {
+        if (!courtSet[c]) {
+          errors.push({ code: 'timeslot_unknown_court', ref: t.id || ('timeslots[' + i + ']'), message: 'Timeslot ' + (t.id || i) + ' referenziert Court ' + c + ', der nicht im globalen courts-Array existiert.' });
+        }
+      });
+    });
+
+    for (var i = 0; i < (config.timeslots || []).length; i++) {
+      for (var j = i + 1; j < config.timeslots.length; j++) {
+        var a = config.timeslots[i], b = config.timeslots[j];
+        var sharedCourts = (a.courts || []).filter(function (c) { return (b.courts || []).indexOf(c) !== -1; });
+        if (sharedCourts.length > 0 && rangesOverlap(a.von, a.bis, b.von, b.bis)) {
+          errors.push({ code: 'court_overlap', ref: [a.id, b.id], message: 'Timeslots ' + (a.id || i) + ' und ' + (b.id || j) + ' überschneiden sich auf Court(s) ' + sharedCourts.join(',') + '.' });
+        }
+      }
+    }
+
+    (config.gruppen || []).forEach(function (g) {
+      if ((g.spieler || []).length < 4) {
+        errors.push({ code: 'group_too_small', ref: g.id, message: 'Gruppe ' + g.name + ' hat weniger als 4 Spieler.' });
+      }
+      (g.spieler || []).forEach(function (p) {
+        if (p.ab != null && p.bis != null && p.bis < p.ab) {
+          errors.push({ code: 'bis_before_ab', ref: p.id, message: 'Spieler ' + p.name + ': bis liegt vor ab.' });
+        }
+      });
+    });
+
+    // --- warnings ---
+    (config.gruppen || []).forEach(function (g) {
+      var n = (g.spieler || []).length;
+      if (n % 4 !== 0) {
+        warnings.push({ code: 'group_size_not_div4', ref: g.id, message: 'Gruppe ' + g.name + ': Grösse (' + n + ') nicht durch 4 teilbar -- pro Runde setzen ' + (n % 4) + ' Spieler zusätzlich aus.' });
+      }
+    });
+
+    var dupsAll = detectDuplicateNames((config.gruppen || []).reduce(function (acc, g) { return acc.concat(g.spieler || []); }, []));
+    dupsAll.forEach(function (d) {
+      warnings.push({ code: 'name_duplicate', ref: d.ids, message: 'Namensduplikat: "' + d.name + '" (' + d.ids.join(', ') + ').' });
+    });
+
+    (config.timeslots || []).forEach(function (t, i) {
+      var group = (config.gruppen || []).filter(function (g) { return g.id === t.gruppe; })[0];
+      var groupSize = group ? group.spieler.length : 0;
+      if (groupSize > 0 && Math.floor(groupSize / 4) < (t.courts || []).length) {
+        warnings.push({ code: 'courts_never_fully_used', ref: t.id || i, message: 'Timeslot ' + (t.id || i) + ': zugewiesene Courts können mit ' + groupSize + ' Spielern nie voll genutzt werden.' });
+      }
+      var subWindows = cutIntoSubWindows(t, config.blockierte_fenster || []);
+      var totalRounds = subWindows.reduce(function (sum, sw) { return sum + calcRounds(sw.dauer, config.zeit.matchdauer_min, config.zeit.wechselzeit_min).runden; }, 0);
+      if (totalRounds === 0) {
+        warnings.push({ code: 'zero_rounds', ref: t.id || i, message: 'Timeslot ' + (t.id || i) + ' ergibt 0 Runden.' });
+      }
+    });
+
+    // player unplayable in any round
+    (config.gruppen || []).forEach(function (g) {
+      var timeline = buildGroupTimeline(config, g.id);
+      var allRounds = timeline.reduce(function (acc, sw) { return acc.concat(sw.rounds); }, []);
+      (g.spieler || []).forEach(function (p) {
+        if (p.ab == null && p.bis == null) return;
+        var everAvailable = allRounds.some(function (r) { return isAvailable(p, r.start, r.ende); });
+        if (!everAvailable && allRounds.length > 0) {
+          warnings.push({ code: 'player_never_available', ref: p.id, message: 'Spieler ' + p.name + ' ist in keiner einzigen Runde spielbar.' });
+        }
+      });
+    });
+
+    // overlapping timeslots of different groups not starting at the same time
+    for (var x = 0; x < (config.timeslots || []).length; x++) {
+      for (var y = x + 1; y < config.timeslots.length; y++) {
+        var ta = config.timeslots[x], tb = config.timeslots[y];
+        if (ta.gruppe !== tb.gruppe && rangesOverlap(ta.von, ta.bis, tb.von, tb.bis) && ta.von !== tb.von) {
+          warnings.push({ code: 'unaligned_concurrent_groups', ref: [ta.id, tb.id], message: 'Timeslots ' + (ta.id || x) + ' (' + ta.gruppe + ') und ' + (tb.id || y) + ' (' + tb.gruppe + ') überlappen, starten aber nicht zur selben Zeit -- ein gemeinsamer Timer kann beide nicht steuern.' });
+        }
+      }
+    }
+
+    return { errors: errors, warnings: warnings };
+  }
+
+  // ============================================================
+  // §5 -- round geometry
+  // ============================================================
+
+  function cutIntoSubWindows(timeslot, blockedWindows) {
+    var relevant = (blockedWindows || [])
+      .filter(function (bw) { return bw.bis > timeslot.von && bw.von < timeslot.bis; })
+      .slice().sort(function (a, b) { return a.von - b.von; });
+
+    var merged = [];
+    relevant.forEach(function (bw) {
+      if (merged.length && bw.von <= merged[merged.length - 1].bis) {
+        merged[merged.length - 1].bis = Math.max(merged[merged.length - 1].bis, bw.bis);
+      } else {
+        merged.push({ von: bw.von, bis: bw.bis });
+      }
+    });
+
+    var subWindows = [];
+    var cursor = timeslot.von;
+    merged.forEach(function (block) {
+      var bStart = Math.max(block.von, timeslot.von);
+      var bEnd = Math.min(block.bis, timeslot.bis);
+      if (bStart > cursor) subWindows.push({ von: cursor, bis: bStart });
+      cursor = Math.max(cursor, bEnd);
+    });
+    if (cursor < timeslot.bis) subWindows.push({ von: cursor, bis: timeslot.bis });
+
+    return subWindows
+      .filter(function (sw) { return sw.bis > sw.von; })
+      .map(function (sw, i) {
+        return {
+          id: (timeslot.id || 'ts') + '_sw' + (i + 1),
+          timeslotId: timeslot.id,
+          gruppeId: timeslot.gruppe,
+          courts: timeslot.courts,
+          von: sw.von, bis: sw.bis, dauer: sw.bis - sw.von
+        };
+      });
+  }
+
+  function calcRounds(dauer, matchdauer, wechselzeit) {
+    var runden = Math.floor((dauer + wechselzeit) / (matchdauer + wechselzeit));
+    var restzeit = dauer - (runden * matchdauer + Math.max(runden - 1, 0) * wechselzeit);
+    if (restzeit < 0 || restzeit > dauer) {
+      throw new Error('Invariant violated: restzeit=' + restzeit + ' dauer=' + dauer + ' runden=' + runden);
+    }
+    if ((runden === 0) !== (dauer < matchdauer)) {
+      throw new Error('Invariant violated: runden=0 iff dauer<matchdauer failed (dauer=' + dauer + ' matchdauer=' + matchdauer + ' runden=' + runden + ')');
+    }
+    var rounds = [];
+    for (var r = 1; r <= runden; r++) {
+      var start = (r - 1) * (matchdauer + wechselzeit);
+      rounds.push({ index: r, start: start, ende: start + matchdauer });
+    }
+    return { runden: runden, restzeit: restzeit, rounds: rounds };
+  }
+
+  function isAvailable(player, roundStart, roundEnde) {
+    return (player.ab == null || player.ab <= roundStart) && (player.bis == null || roundEnde <= player.bis);
+  }
+
+  function calcActive(verfuegbarCount, courtsCount) {
+    var courtsNutzbar = Math.min(courtsCount, Math.floor(verfuegbarCount / 4));
+    var aktive = 4 * courtsNutzbar;
+    return { courtsNutzbar: courtsNutzbar, aktive: aktive, freilosCount: verfuegbarCount - aktive };
+  }
+
+  // Chronological list of {subWindow, rounds:[{index,start,ende}]} across ALL of a group's timeslots.
+  // notBeforeTime (optional): clips sub-windows to not start earlier than this -- used by
+  // generateGroupRounds to resume geometry generation exactly where the frozen rounds left off,
+  // rather than recomputing the whole window's round grid from scratch under a possibly-changed
+  // matchdauer/wechselzeit (which would desync frozen and newly-generated round start times).
+  function buildGroupTimeline(config, gruppeId, notBeforeTime) {
+    var timeslots = (config.timeslots || []).filter(function (t) { return t.gruppe === gruppeId; });
+    var subWindows = timeslots.reduce(function (acc, t) {
+      return acc.concat(cutIntoSubWindows(t, config.blockierte_fenster || []));
+    }, []);
+    if (notBeforeTime != null) {
+      subWindows = subWindows.map(function (sw) {
+        if (sw.bis <= notBeforeTime) return null;
+        if (sw.von < notBeforeTime) {
+          var clipped = deepClone(sw);
+          clipped.von = notBeforeTime;
+          clipped.dauer = clipped.bis - clipped.von;
+          return clipped;
+        }
+        return sw;
+      }).filter(Boolean);
+    }
+    subWindows.sort(function (a, b) { return a.von - b.von; });
+    return subWindows.map(function (sw) {
+      var calc = calcRounds(sw.dauer, config.zeit.matchdauer_min, config.zeit.wechselzeit_min);
+      return {
+        subWindow: sw,
+        restzeit: calc.restzeit,
+        rounds: calc.rounds.map(function (r) { return { start: sw.von + r.start, ende: sw.von + r.ende }; })
+      };
+    });
+  }
+
+  // ============================================================
+  // §6 -- pairing solver
+  // ============================================================
+
+  function emptyPlayerStats() {
+    return {
+      partnerCounts: {}, opponentCounts: {}, courtCounts: {},
+      byeRounds: [], lastRoundWasBye: false,
+      verfuegbareRunden: 0, gespielteRunden: 0
+    };
+  }
+
+  function quoteOf(stats) {
+    return stats.verfuegbareRunden === 0 ? 0 : stats.gespielteRunden / stats.verfuegbareRunden;
+  }
+
+  function eligibleByePool(verfuegbar, statsByPlayer, freilosCount) {
+    if (freilosCount <= 0) return [];
+    var withQuote = verfuegbar.map(function (p) { return { p: p, q: quoteOf(statsByPlayer[p]) }; });
+    withQuote.sort(function (a, b) { return b.q - a.q || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0); });
+    var tiers = [];
+    withQuote.forEach(function (item) {
+      var last = tiers[tiers.length - 1];
+      if (last && last.q === item.q) last.players.push(item.p);
+      else tiers.push({ q: item.q, players: [item.p] });
+    });
+    var pool = [];
+    var i = 0;
+    while (pool.length < freilosCount && i < tiers.length) { pool = pool.concat(tiers[i].players); i++; }
+    return pool;
+  }
+
+  function bestTeamSplit(four, statsByPlayer) {
+    var splits = [
+      [[four[0], four[1]], [four[2], four[3]]],
+      [[four[0], four[2]], [four[1], four[3]]],
+      [[four[0], four[3]], [four[1], four[2]]]
+    ];
+    var best = null, bestCost = Infinity;
+    splits.forEach(function (s) {
+      var c1 = (statsByPlayer[s[0][0]].partnerCounts[s[0][1]] || 0);
+      var c2 = (statsByPlayer[s[1][0]].partnerCounts[s[1][1]] || 0);
+      var cost = c1 * c1 + c2 * c2;
+      if (cost < bestCost) { bestCost = cost; best = s; }
+    });
+    return best;
+  }
+
+  function evaluateCost(candidate, statsByPlayer) {
+    var partnerCost = 0, opponentCost = 0;
+    candidate.courts.forEach(function (court) {
+      var a = court.team1[0], b = court.team1[1], c = court.team2[0], d = court.team2[1];
+      partnerCost += Math.pow(statsByPlayer[a].partnerCounts[b] || 0, 2) + Math.pow(statsByPlayer[c].partnerCounts[d] || 0, 2);
+      [[a, c], [a, d], [b, c], [b, d]].forEach(function (pair) {
+        opponentCost += Math.pow(statsByPlayer[pair[0]].opponentCounts[pair[1]] || 0, 2);
+      });
+    });
+    var byeStreakCost = candidate.freilos.reduce(function (sum, p) { return sum + (statsByPlayer[p].lastRoundWasBye ? 1 : 0); }, 0);
+    var perPlayerCourtLoad = [];
+    candidate.courts.forEach(function (court, idx) {
+      court.team1.concat(court.team2).forEach(function (p) {
+        perPlayerCourtLoad.push((statsByPlayer[p].courtCounts[idx] || 0) + 1);
+      });
+    });
+    var courtVarianceCost = variance(perPlayerCourtLoad);
+    return {
+      total: 10 * partnerCost + 3 * opponentCost + 2 * byeStreakCost + 1 * courtVarianceCost,
+      partnerCost: partnerCost, opponentCost: opponentCost
+    };
+  }
+
+  function greedyConstruct(verfuegbar, freilosCount, statsByPlayer, rng, courtsNutzbar) {
+    var pool = eligibleByePool(verfuegbar, statsByPlayer, freilosCount);
+    // prefer non-repeat-bye players, but only shuffle WITHIN each priority tier --
+    // a shuffle over the whole pool would erase the "avoid two byes in a row" preference entirely.
+    var nonRepeat = pool.filter(function (p) { return !statsByPlayer[p].lastRoundWasBye; }).sort();
+    var repeat = pool.filter(function (p) { return statsByPlayer[p].lastRoundWasBye; }).sort();
+    var poolOrdered = seededShuffle(nonRepeat, rng).concat(seededShuffle(repeat, rng));
+    var freilos = poolOrdered.slice(0, freilosCount);
+    var freilosSet = {}; freilos.forEach(function (p) { freilosSet[p] = true; });
+    var active = verfuegbar.filter(function (p) { return !freilosSet[p]; });
+    var activeSorted = active.slice().sort();
+    var activeShuffled = seededShuffle(activeSorted, rng);
+    var courts = [];
+    for (var i = 0; i < courtsNutzbar; i++) {
+      var four = activeShuffled.slice(i * 4, i * 4 + 4);
+      var split = bestTeamSplit(four, statsByPlayer);
+      courts.push({ team1: split[0], team2: split[1] });
+    }
+    return { freilos: freilos, courts: courts };
+  }
+
+  function proposeMove(candidate, statsByPlayer, pool, rng) {
+    var moves = [];
+    // active<->active swap: any two players in different courts (any slot)
+    for (var i = 0; i < candidate.courts.length; i++) {
+      for (var j = i + 1; j < candidate.courts.length; j++) {
+        ['team1', 'team2'].forEach(function (slotI) {
+          [0, 1].forEach(function (idxI) {
+            ['team1', 'team2'].forEach(function (slotJ) {
+              [0, 1].forEach(function (idxJ) {
+                moves.push({ type: 'swap-active', i: i, slotI: slotI, idxI: idxI, j: j, slotJ: slotJ, idxJ: idxJ });
+              });
+            });
+          });
+        });
+      }
+    }
+    // active<->bye swap: legal iff the player MOVING INTO the bye slot is pool-eligible.
+    // The player currently on bye moving out to active is always unrestricted (§6.2).
+    var poolSet = {}; pool.forEach(function (p) { poolSet[p] = true; });
+    candidate.freilos.forEach(function (byePlayer, byeIdx) {
+      for (var ci = 0; ci < candidate.courts.length; ci++) {
+        ['team1', 'team2'].forEach(function (slot) {
+          [0, 1].forEach(function (idx) {
+            var incomingBye = candidate.courts[ci][slot][idx];
+            if (poolSet[incomingBye]) {
+              moves.push({ type: 'swap-bye', byeIdx: byeIdx, ci: ci, slot: slot, idx: idx });
+            }
+          });
+        });
+      }
+    });
+    if (moves.length === 0) return null;
+    var pick = Math.floor(rng() * moves.length);
+    return moves[pick];
+  }
+
+  function applyMove(candidate, move) {
+    var next = deepClone(candidate);
+    if (move.type === 'swap-active') {
+      var a = next.courts[move.i][move.slotI][move.idxI];
+      var b = next.courts[move.j][move.slotJ][move.idxJ];
+      next.courts[move.i][move.slotI][move.idxI] = b;
+      next.courts[move.j][move.slotJ][move.idxJ] = a;
+    } else if (move.type === 'swap-bye') {
+      var byePlayer = next.freilos[move.byeIdx];
+      var activePlayer = next.courts[move.ci][move.slot][move.idx];
+      next.freilos[move.byeIdx] = activePlayer;
+      next.courts[move.ci][move.slot][move.idx] = byePlayer;
+    }
+    return next;
+  }
+
+  function localSearch(initial, statsByPlayer, pool, rng, opts) {
+    opts = opts || {};
+    var maxIter = opts.maxIter || 2000;
+    var noImprovLimit = opts.noImprovLimit || 200;
+    var wallMs = opts.wallMs || 2000;
+    var best = initial;
+    var bestCostInfo = evaluateCost(best, statsByPlayer);
+    var bestCost = bestCostInfo.total;
+    var sinceImprove = 0;
+    var t0 = Date.now();
+    var timeLimitHit = false;
+    var iterUsed = 0;
+    for (var iter = 1; iter <= maxIter; iter++) {
+      iterUsed = iter;
+      if (Date.now() - t0 > wallMs) { timeLimitHit = true; break; }
+      var move = proposeMove(best, statsByPlayer, pool, rng);
+      if (!move) break;
+      var cand = applyMove(best, move);
+      var costInfo = evaluateCost(cand, statsByPlayer);
+      if (costInfo.total < bestCost) {
+        best = cand; bestCost = costInfo.total; bestCostInfo = costInfo; sinceImprove = 0;
+      } else {
+        sinceImprove++;
+        if (sinceImprove >= noImprovLimit) break;
+      }
+    }
+    return { plan: best, iterations: iterUsed, timeLimitHit: timeLimitHit, finalCostInfo: bestCostInfo };
+  }
+
+  function applyRoundToStats(statsByPlayer, round) {
+    // scheduling-half update only -- runs for both "just solved" and "really played" rounds alike.
+    round.verfuegbar.forEach(function (p) {
+      statsByPlayer[p] = statsByPlayer[p] || emptyPlayerStats();
+      statsByPlayer[p].verfuegbareRunden += 1;
+    });
+    var freilosSet = {};
+    round.freilos.forEach(function (p) { freilosSet[p] = true; });
+    round.matches.forEach(function (m, courtIdx) {
+      var players = m.team1.concat(m.team2);
+      players.forEach(function (p) {
+        statsByPlayer[p].gespielteRunden += 1;
+        statsByPlayer[p].lastRoundWasBye = false;
+        statsByPlayer[p].courtCounts[courtIdx] = (statsByPlayer[p].courtCounts[courtIdx] || 0) + 1;
+      });
+      [[m.team1[0], m.team1[1]], [m.team2[0], m.team2[1]]].forEach(function (pair) {
+        statsByPlayer[pair[0]].partnerCounts[pair[1]] = (statsByPlayer[pair[0]].partnerCounts[pair[1]] || 0) + 1;
+        statsByPlayer[pair[1]].partnerCounts[pair[0]] = (statsByPlayer[pair[1]].partnerCounts[pair[0]] || 0) + 1;
+      });
+      m.team1.forEach(function (x) {
+        m.team2.forEach(function (y) {
+          statsByPlayer[x].opponentCounts[y] = (statsByPlayer[x].opponentCounts[y] || 0) + 1;
+          statsByPlayer[y].opponentCounts[x] = (statsByPlayer[y].opponentCounts[x] || 0) + 1;
+        });
+      });
+    });
+    round.freilos.forEach(function (p) {
+      statsByPlayer[p].byeRounds.push(round.rundenNr);
+      statsByPlayer[p].lastRoundWasBye = true;
+    });
+    return statsByPlayer;
+  }
+
+  function solveRound(gruppeId, rundenNr, subWindow, roundGeom, verfuegbarIds, statsByPlayer, seed) {
+    verfuegbarIds = verfuegbarIds.slice().sort();
+    var active = calcActive(verfuegbarIds.length, subWindow.courts.length);
+    verfuegbarIds.forEach(function (p) { statsByPlayer[p] = statsByPlayer[p] || emptyPlayerStats(); });
+    var rng = roundRng(seed, gruppenIdSafe(gruppeId), rundenNr);
+    var pool = eligibleByePool(verfuegbarIds, statsByPlayer, active.freilosCount);
+    var initial = greedyConstruct(verfuegbarIds, active.freilosCount, statsByPlayer, rng, active.courtsNutzbar);
+    var solved = localSearch(initial, statsByPlayer, pool, rng, {});
+    var matches = solved.plan.courts.map(function (c, idx) {
+      var court = subWindow.courts[idx];
+      return {
+        match_id: gruppeId + '_r' + rundenNr + '_c' + court,
+        gruppeId: gruppeId, rundenNr: rundenNr, court: court,
+        team1: c.team1, team2: c.team2,
+        start: roundGeom.start, ende: roundGeom.ende,
+        result: null
+      };
+    });
+    var round = {
+      id: gruppeId + '_r' + rundenNr, gruppeId: gruppeId, rundenNr: rundenNr,
+      subWindowId: subWindow.id, start: roundGeom.start, ende: roundGeom.ende,
+      verfuegbar: verfuegbarIds, courtsNutzbar: active.courtsNutzbar, aktive: active.aktive,
+      freilos: solved.plan.freilos.slice().sort(),
+      matches: matches,
+      meta: {
+        iterations: solved.iterations, timeLimitHit: solved.timeLimitHit,
+        unavoidableRepeatNote: (solved.finalCostInfo.partnerCost > 0 || solved.finalCostInfo.opponentCost > 0)
+      }
+    };
+    applyRoundToStats(statsByPlayer, round);
+    return round;
+  }
+
+  function gruppenIdSafe(id) { return String(id); }
+
+  function computeStatsAsOf(config, existingRounds) {
+    var stats = {};
+    existingRounds.forEach(function (round) { applyRoundToStats(stats, round); });
+    return stats;
+  }
+
+  // Generates ALL rounds for one group from scratch, reusing a frozen prefix (rounds with rundenNr <= frozenUntilRoundNr).
+  // The remaining timeline is built to resume exactly where the frozen rounds left off (in real
+  // clock time), so a matchdauer/wechselzeit change mid-tournament (§7.3) never desyncs frozen
+  // and newly-generated round start times.
+  function generateGroupRounds(config, gruppeId, seed, frozenUntilRoundNr, frozenRounds) {
+    var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
+    var players = {};
+    group.spieler.forEach(function (p) { players[p.id] = p; });
+    var lastFrozen = frozenRounds.length ? frozenRounds[frozenRounds.length - 1] : null;
+    var resumeFrom = lastFrozen ? (lastFrozen.ende + config.zeit.wechselzeit_min) : null;
+    var timeline = buildGroupTimeline(config, gruppeId, resumeFrom);
+    var stats = computeStatsAsOf(config, frozenRounds);
+    var rundenNr = frozenUntilRoundNr;
+    var rounds = frozenRounds.slice();
+    timeline.forEach(function (entry) {
+      entry.rounds.forEach(function (roundGeom) {
+        var verfuegbar = group.spieler
+          .filter(function (p) { return isAvailable(p, roundGeom.start, roundGeom.ende); })
+          .map(function (p) { return p.id; });
+        // no ghost rounds: once nobody in the group is available, the round simply doesn't occur
+        // (§5.3/AC7) -- neither generated nor counted, rather than a round with 0 active/0 freilos.
+        if (verfuegbar.length === 0) return;
+        rundenNr++;
+        var round = solveRound(gruppeId, rundenNr, entry.subWindow, roundGeom, verfuegbar, stats, seed);
+        rounds.push(round);
+      });
+    });
+    return rounds;
+  }
+
+  function generatePlan(config, seed) {
+    var groups = {};
+    (config.gruppen || []).forEach(function (g) {
+      groups[g.id] = { rounds: generateGroupRounds(config, g.id, seed, 0, []) };
+    });
+    return { groups: groups };
+  }
+
+  // ============================================================
+  // §8 -- replanning
+  // ============================================================
+
+  function describeChange(removed, added, playersById) {
+    var name = function (id) { return (playersById && playersById[id] && playersById[id].name) || id; };
+    if (removed.length === 0 && added.length === 0) return '';
+    if (removed.length === added.length) {
+      var parts = [];
+      for (var i = 0; i < removed.length; i++) parts.push(name(added[i]) + ' ersetzt ' + name(removed[i]));
+      return parts.join(', ');
+    }
+    var bits = [];
+    if (removed.length) bits.push(removed.map(name).join(', ') + ' verlassen');
+    if (added.length) bits.push(added.map(name).join(', ') + ' tritt bei');
+    return bits.join('; ');
+  }
+
+  function playersOfMatch(m) { return m ? m.team1.concat(m.team2) : []; }
+
+  function computeDiff(oldRounds, newRounds, firstAffectedRoundNr, playersById) {
+    var byRoundOld = {}, byRoundNew = {};
+    oldRounds.filter(function (r) { return r.rundenNr >= firstAffectedRoundNr; }).forEach(function (r) { byRoundOld[r.rundenNr] = r; });
+    newRounds.filter(function (r) { return r.rundenNr >= firstAffectedRoundNr; }).forEach(function (r) { byRoundNew[r.rundenNr] = r; });
+    var allRoundNrs = {};
+    Object.keys(byRoundOld).concat(Object.keys(byRoundNew)).forEach(function (k) { allRoundNrs[k] = true; });
+    var roundDiffs = [];
+    Object.keys(allRoundNrs).map(Number).sort(function (a, b) { return a - b; }).forEach(function (rundenNr) {
+      var oldR = byRoundOld[rundenNr], newR = byRoundNew[rundenNr];
+      if (!oldR && newR) { roundDiffs.push({ rundenNr: rundenNr, changeType: 'added' }); return; }
+      if (oldR && !newR) { roundDiffs.push({ rundenNr: rundenNr, changeType: 'removed' }); return; }
+      var byCourtOld = {}; oldR.matches.forEach(function (m) { byCourtOld[m.court] = m; });
+      var byCourtNew = {}; newR.matches.forEach(function (m) { byCourtNew[m.court] = m; });
+      var courts = {};
+      Object.keys(byCourtOld).concat(Object.keys(byCourtNew)).forEach(function (c) { courts[c] = true; });
+      var courtDiffs = [];
+      Object.keys(courts).forEach(function (court) {
+        var oldM = byCourtOld[court], newM = byCourtNew[court];
+        var oldSet = playersOfMatch(oldM), newSet = playersOfMatch(newM);
+        var same = oldSet.length === newSet.length && oldSet.slice().sort().join(',') === newSet.slice().sort().join(',');
+        if (same) return;
+        var removed = oldSet.filter(function (p) { return newSet.indexOf(p) === -1; });
+        var added = newSet.filter(function (p) { return oldSet.indexOf(p) === -1; });
+        courtDiffs.push({ court: court, before: oldM, after: newM, changeDescription: describeChange(removed, added, playersById) });
+      });
+      if (courtDiffs.length) roundDiffs.push({ rundenNr: rundenNr, changeType: 'modified', courtDiffs: courtDiffs });
+    });
+    return { firstAffectedRoundNr: firstAffectedRoundNr, roundDiffs: roundDiffs };
+  }
+
+  // fromRoundNrByGroup: { gruppeId: firstRoundNrToRegenerate }. Groups not present keep their existing rounds untouched.
+  function replan(config, plan, results, fromRoundNrByGroup, playersById) {
+    var newGroups = {};
+    var diffs = {};
+    Object.keys(fromRoundNrByGroup || {}).forEach(function (gruppeId) {
+      var frozenUntil = fromRoundNrByGroup[gruppeId] - 1;
+      var oldRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+      var frozenRounds = oldRounds.filter(function (r) { return r.rundenNr <= frozenUntil; });
+      var newRounds = generateGroupRounds(config, gruppeId, config.meta.seed, frozenUntil, frozenRounds);
+      diffs[gruppeId] = computeDiff(oldRounds, newRounds, frozenUntil + 1, playersById);
+      newGroups[gruppeId] = { rounds: newRounds };
+    });
+    (config.gruppen || []).forEach(function (g) {
+      if (!newGroups[g.id]) newGroups[g.id] = plan.groups[g.id];
+    });
+    return { plan: { groups: newGroups }, diffs: diffs };
+  }
+
+  // §7.3 -- shift not-yet-started rounds later, or shorten remaining matches. Both are previewed before commit.
+  function shiftSchedule(config, plan, offsetMin, fromRoundNrByGroup) {
+    var shiftedConfig = deepClone(config);
+    var cutoff = Math.min.apply(null, Object.keys(fromRoundNrByGroup).map(function (g) {
+      var rounds = (plan.groups[g] || { rounds: [] }).rounds;
+      var target = rounds.filter(function (r) { return r.rundenNr === fromRoundNrByGroup[g]; })[0];
+      return target ? target.start : config.zeit.ende;
+    }));
+    shiftedConfig.timeslots.forEach(function (t) {
+      if (t.bis > cutoff) { t.von = Math.max(t.von, cutoff) + offsetMin; t.bis += offsetMin; }
+    });
+    var conflicts = { collidesWithBlocked: false, overrunsEnde: false, roundsDropped: 0 };
+    shiftedConfig.timeslots.forEach(function (t) {
+      if (t.bis > shiftedConfig.zeit.ende) conflicts.overrunsEnde = true;
+    });
+    var replanned = replan(shiftedConfig, plan, {}, fromRoundNrByGroup);
+    var oldTotal = 0, newTotal = 0;
+    Object.keys(fromRoundNrByGroup).forEach(function (g) {
+      oldTotal += (plan.groups[g] || { rounds: [] }).rounds.length;
+      newTotal += (replanned.plan.groups[g] || { rounds: [] }).rounds.length;
+    });
+    conflicts.roundsDropped = Math.max(0, oldTotal - newTotal);
+    var ok = !conflicts.overrunsEnde && conflicts.roundsDropped === 0;
+    var result = { ok: ok, preview: { config: shiftedConfig, plan: replanned.plan } };
+    if (!ok) {
+      result.conflicts = conflicts;
+      result.alternative = shortenMatches(config, plan, computeAlternativeMatchdauer(config, offsetMin), fromRoundNrByGroup);
+    }
+    return result;
+  }
+
+  function computeAlternativeMatchdauer(config, offsetMin) {
+    // heuristic default alternative: shave enough minutes off matchdauer to absorb the shift instead of dropping rounds
+    return Math.max(5, config.zeit.matchdauer_min - Math.ceil(offsetMin / 4));
+  }
+
+  function applyShift(config, plan, offsetMin, fromRoundNrByGroup) {
+    var preview = shiftSchedule(config, plan, offsetMin, fromRoundNrByGroup);
+    return preview.preview.plan;
+  }
+
+  function shortenMatches(config, plan, newMatchdauerMin, fromRoundNrByGroup) {
+    var shortConfig = deepClone(config);
+    shortConfig.zeit.matchdauer_min = newMatchdauerMin;
+    var replanned = replan(shortConfig, plan, {}, fromRoundNrByGroup);
+    return { config: shortConfig, plan: replanned.plan };
+  }
+
+  // ============================================================
+  // §9 -- ranking / tiebreaks (scoring-stats derived fresh from plan+results every call)
+  // ============================================================
+
+  function resultOf(results, matchId) { return results ? results[matchId] : null; }
+
+  function deriveScoringStats(config, plan, results, gruppeId) {
+    var stats = {};
+    var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
+    group.spieler.forEach(function (p) {
+      stats[p.id] = { punkte_fuer: 0, punkte_gegen: 0, matches_won: 0, matches_lost: 0, matches_drawn: 0, rounds_played: 0 };
+    });
+    var groupRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    groupRounds.forEach(function (round) {
+      round.matches.forEach(function (m) {
+        var res = resultOf(results, m.match_id);
+        if (!res || res.status !== 'beendet') return;
+        var a = res.team1_punkte, b = res.team2_punkte;
+        m.team1.forEach(function (p) {
+          stats[p].punkte_fuer += a; stats[p].punkte_gegen += b; stats[p].rounds_played += 1;
+          if (a > b) stats[p].matches_won++; else if (a < b) stats[p].matches_lost++; else stats[p].matches_drawn++;
+        });
+        m.team2.forEach(function (p) {
+          stats[p].punkte_fuer += b; stats[p].punkte_gegen += a; stats[p].rounds_played += 1;
+          if (b > a) stats[p].matches_won++; else if (b < a) stats[p].matches_lost++; else stats[p].matches_drawn++;
+        });
+      });
+    });
+    return stats;
+  }
+
+  function matchesInvolving(config, plan, results, gruppeId, playerId) {
+    var groupRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    var out = [];
+    groupRounds.forEach(function (round) {
+      round.matches.forEach(function (m) {
+        var res = resultOf(results, m.match_id);
+        if (res && res.status === 'beendet' && (m.team1.indexOf(playerId) !== -1 || m.team2.indexOf(playerId) !== -1)) {
+          out.push({ match: m, result: res });
+        }
+      });
+    });
+    return out;
+  }
+
+  function punktequote(config, plan, results, gruppeId, playerId) {
+    var matches = matchesInvolving(config, plan, results, gruppeId, playerId);
+    var eligible = matches.filter(function (mr) { return (mr.result.team1_punkte + mr.result.team2_punkte) > 0; });
+    if (eligible.length === 0) return null;
+    var sum = 0;
+    eligible.forEach(function (mr) {
+      var isTeam1 = mr.match.team1.indexOf(playerId) !== -1;
+      var own = isTeam1 ? mr.result.team1_punkte : mr.result.team2_punkte;
+      var opp = isTeam1 ? mr.result.team2_punkte : mr.result.team1_punkte;
+      sum += own / (own + opp);
+    });
+    return sum / eligible.length;
+  }
+
+  function siegquote(scoringStats) {
+    var played = scoringStats.matches_won + scoringStats.matches_lost + scoringStats.matches_drawn;
+    return played === 0 ? null : scoringStats.matches_won / played;
+  }
+
+  function headToHeadBalance(config, plan, results, gruppeId, a, b) {
+    var groupRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    var balance = 0, played = false;
+    groupRounds.forEach(function (round) {
+      round.matches.forEach(function (m) {
+        var res = resultOf(results, m.match_id);
+        if (!res || res.status !== 'beendet') return;
+        var aInTeam1 = m.team1.indexOf(a) !== -1, aInTeam2 = m.team2.indexOf(a) !== -1;
+        var bInTeam1 = m.team1.indexOf(b) !== -1, bInTeam2 = m.team2.indexOf(b) !== -1;
+        if ((aInTeam1 && bInTeam2) || (aInTeam2 && bInTeam1)) {
+          played = true;
+          var aPts = aInTeam1 ? res.team1_punkte : res.team2_punkte;
+          var bPts = bInTeam1 ? res.team1_punkte : res.team2_punkte;
+          balance += (aPts - bPts);
+        }
+      });
+    });
+    return played ? balance : null;
+  }
+
+  function miniTableBalance(config, plan, results, gruppeId, tiedIds) {
+    var groupRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    var balance = {}; tiedIds.forEach(function (p) { balance[p] = 0; });
+    groupRounds.forEach(function (round) {
+      round.matches.forEach(function (m) {
+        var res = resultOf(results, m.match_id);
+        if (!res || res.status !== 'beendet') return;
+        var involved = tiedIds.filter(function (p) { return m.team1.indexOf(p) !== -1 || m.team2.indexOf(p) !== -1; });
+        if (involved.length !== 2) return;
+        var x = involved[0], y = involved[1];
+        var xInTeam1 = m.team1.indexOf(x) !== -1, yInTeam1 = m.team1.indexOf(y) !== -1;
+        if (xInTeam1 === yInTeam1) return; // partners, not opponents
+        var xPts = xInTeam1 ? res.team1_punkte : res.team2_punkte;
+        var yPts = yInTeam1 ? res.team1_punkte : res.team2_punkte;
+        balance[x] += (xPts - yPts);
+        balance[y] += (yPts - xPts);
+      });
+    });
+    return balance;
+  }
+
+  function partitionByEqualKey(cluster, keyFn) {
+    var withKeys = cluster.map(function (p) { return { p: p, k: keyFn(p) }; });
+    withKeys.sort(function (a, b) { return b.k - a.k; }); // descending
+    var groups = [];
+    withKeys.forEach(function (item) {
+      var last = groups[groups.length - 1];
+      if (last && last.k === item.k) last.players.push(item.p);
+      else groups.push({ k: item.k, players: [item.p] });
+    });
+    return groups.map(function (g) { return g.players; });
+  }
+
+  function resolveHeadToHead(tied, config, plan, results, gruppeId) {
+    if (tied.length === 2) {
+      var bal = headToHeadBalance(config, plan, results, gruppeId, tied[0], tied[1]);
+      if (bal == null) return [tied];
+      if (bal > 0) return [[tied[0]], [tied[1]]];
+      if (bal < 0) return [[tied[1]], [tied[0]]];
+      return [tied];
+    }
+    var balance = miniTableBalance(config, plan, results, gruppeId, tied);
+    return partitionByEqualKey(tied, function (p) { return balance[p]; });
+  }
+
+  function lotOrder(cluster, seed) {
+    return cluster.slice().sort(function (a, b) { return lotValue(seed, a) - lotValue(seed, b); }).map(function (p) { return [p]; });
+  }
+
+  function computeSpanne(config, plan, gruppeId, minRounds) {
+    var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
+    var groupRounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    var geplant = {};
+    group.spieler.forEach(function (p) { geplant[p.id] = 0; });
+    groupRounds.forEach(function (round) {
+      var freilosSet = {}; round.freilos.forEach(function (p) { freilosSet[p] = true; });
+      round.verfuegbar.forEach(function (p) {
+        if (!freilosSet[p]) geplant[p] = (geplant[p] || 0) + 1;
+      });
+    });
+    var inRanking = group.spieler.map(function (p) { return p.id; }).filter(function (id) { return geplant[id] >= minRounds; });
+    var spanne = inRanking.length ? Math.max.apply(null, inRanking.map(function (id) { return geplant[id]; })) - Math.min.apply(null, inRanking.map(function (id) { return geplant[id]; })) : 0;
+    return { spanne: spanne, geplanteRundenByPlayer: geplant };
+  }
+
+  function resolveRankingMode(config, plan, gruppeId, pinnedMode) {
+    if (pinnedMode) return { mode: pinnedMode, pinned: true };
+    var s = computeSpanne(config, plan, gruppeId, config.scoring.mindest_runden_wertung);
+    return { mode: s.spanne === 0 ? 'punkte' : 'quote', pinned: false, spanne: s.spanne };
+  }
+
+  function computeRanking(config, plan, results, gruppeId, pinnedMode) {
+    var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
+    var scoringStats = deriveScoringStats(config, plan, results, gruppeId);
+    var modeInfo = resolveRankingMode(config, plan, gruppeId, pinnedMode);
+    var mode = modeInfo.mode;
+    var minRounds = config.scoring.mindest_runden_wertung;
+
+    var allIds = group.spieler.map(function (p) { return p.id; });
+    var inRanking = allIds.filter(function (id) { return scoringStats[id].rounds_played >= minRounds; });
+    var ausserWertung = allIds.filter(function (id) { return scoringStats[id].rounds_played < minRounds; })
+      .map(function (id) { return { playerId: id, reason: 'nur ' + scoringStats[id].rounds_played + ' Runde(n) gespielt (Minimum ' + minRounds + ')' }; });
+
+    var anyOffen = false;
+    (plan.groups[gruppeId] || { rounds: [] }).rounds.forEach(function (round) {
+      round.matches.forEach(function (m) {
+        var res = resultOf(results, m.match_id);
+        if (!res || res.status !== 'beendet') anyOffen = true;
+      });
+    });
+
+    var chain, chainNames;
+    if (mode === 'punkte') {
+      chain = [
+        function (p) { return scoringStats[p].punkte_fuer; },
+        function (p) { return scoringStats[p].punkte_fuer - scoringStats[p].punkte_gegen; },
+        function (p) { return scoringStats[p].matches_won; }
+      ];
+      chainNames = ['Gesamtpunkte', 'Punktedifferenz', 'Gewonnene Matches'];
+    } else {
+      chain = [
+        function (p) { var q = punktequote(config, plan, results, gruppeId, p); return q == null ? -Infinity : q; },
+        function (p) { var q = siegquote(scoringStats[p]); return q == null ? -Infinity : q; }
+      ];
+      chainNames = ['Punktequote', 'Siegquote'];
+    }
+
+    // Track which criterion first separated a player from the rest of its tied cluster (AC22/38:
+    // the UI must show which criterion decided each resolved tie).
+    var decidingCriterion = {};
+    function markDecided(clusterBefore, splitAfter, critName) {
+      if (splitAfter.length <= 1) return;
+      splitAfter.forEach(function (sub) {
+        if (sub.length < clusterBefore.length) {
+          sub.forEach(function (p) { if (!decidingCriterion[p]) decidingCriterion[p] = critName; });
+        }
+      });
+    }
+
+    var clusters = [inRanking];
+    chain.forEach(function (keyFn, i) {
+      var next = [];
+      clusters.forEach(function (cluster) {
+        if (cluster.length <= 1) { next.push(cluster); return; }
+        var split = partitionByEqualKey(cluster, keyFn);
+        markDecided(cluster, split, chainNames[i]);
+        next = next.concat(split);
+      });
+      clusters = next;
+    });
+    var afterH2H = [];
+    clusters.forEach(function (cluster) {
+      if (cluster.length <= 1) { afterH2H.push(cluster); return; }
+      var split = resolveHeadToHead(cluster, config, plan, results, gruppeId);
+      markDecided(cluster, split, 'Direkter Vergleich');
+      afterH2H = afterH2H.concat(split);
+    });
+    var final = [];
+    afterH2H.forEach(function (cluster) {
+      if (cluster.length <= 1) { final.push(cluster); return; }
+      var split = lotOrder(cluster, config.meta.seed);
+      markDecided(cluster, split, 'Los');
+      final = final.concat(split);
+    });
+
+    var ordered = final.reduce(function (acc, c) { return acc.concat(c); }, []);
+    var rows = ordered.map(function (playerId, idx) {
+      var player = group.spieler.filter(function (p) { return p.id === playerId; })[0];
+      var s = scoringStats[playerId];
+      var q = punktequote(config, plan, results, gruppeId, playerId);
+      return {
+        playerId: playerId, name: player.name, rang: idx + 1,
+        punkte_fuer: s.punkte_fuer, punkte_gegen: s.punkte_gegen,
+        differenz: s.punkte_fuer - s.punkte_gegen,
+        matches_won: s.matches_won, matches_lost: s.matches_lost, matches_drawn: s.matches_drawn,
+        rounds_played: s.rounds_played,
+        punktequote: q,
+        siegquote: siegquote(s),
+        avgPunkteProRunde: s.rounds_played > 0 ? s.punkte_fuer / s.rounds_played : null,
+        entschiedenDurch: decidingCriterion[playerId] || null
+      };
+    });
+
+    return {
+      rows: rows, vorlaeufig: anyOffen, mode: mode, modePinned: modeInfo.pinned,
+      spanne: modeInfo.spanne,
+      primaryCriterion: chainNames[0],
+      modeReason: mode === 'quote' ? ('Wertung nach Punktequote, da nicht alle Spieler gleich viele Runden spielen.') : null,
+      ausserWertung: ausserWertung
+    };
+  }
+
+  function getMatchTotalsStats(results) {
+    var totals = [];
+    Object.keys(results || {}).forEach(function (matchId) {
+      var r = results[matchId];
+      if (r && r.status === 'beendet') totals.push(r.team1_punkte + r.team2_punkte);
+    });
+    if (totals.length === 0) return { median: null, count: 0 };
+    var sorted = totals.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    return { median: median, count: totals.length };
+  }
+
+  // ============================================================
+  // player schedule / status (support for search + master view)
+  // ============================================================
+
+  function getPlayerSchedule(config, plan, results, playerId, currentRoundByGroup) {
+    var out = [];
+    Object.keys(plan.groups).forEach(function (gruppeId) {
+      var group = config.gruppen.filter(function (g) { return g.id === gruppeId; })[0];
+      if (!group.spieler.some(function (p) { return p.id === playerId; })) return;
+      var currentRound = currentRoundByGroup ? currentRoundByGroup[gruppeId] : null;
+      (plan.groups[gruppeId].rounds || []).forEach(function (round) {
+        var isFreilos = round.freilos.indexOf(playerId) !== -1;
+        var isVerfuegbar = round.verfuegbar.indexOf(playerId) !== -1;
+        var match = round.matches.filter(function (m) { return m.team1.indexOf(playerId) !== -1 || m.team2.indexOf(playerId) !== -1; })[0];
+        var status;
+        if (!isVerfuegbar) status = 'ausserhalb';
+        else if (isFreilos) status = 'freilos';
+        else if (currentRound != null && round.rundenNr === currentRound) status = 'laufend';
+        else if (currentRound != null && round.rundenNr < currentRound) status = resultOf(results, match ? match.match_id : null) && resultOf(results, match.match_id).status === 'beendet' ? 'gespielt' : 'gespielt_offen';
+        else status = 'kuenftig';
+        var entry = { roundNr: round.rundenNr, gruppeId: gruppeId, status: status, plannedStart: round.start };
+        if (match) {
+          var isTeam1 = match.team1.indexOf(playerId) !== -1;
+          entry.court = match.court;
+          entry.partner = isTeam1 ? match.team1.filter(function (p) { return p !== playerId; })[0] : match.team2.filter(function (p) { return p !== playerId; })[0];
+          entry.gegner = isTeam1 ? match.team2 : match.team1;
+          var res = resultOf(results, match.match_id);
+          entry.ergebnis = res && res.status === 'beendet' ? { a: isTeam1 ? res.team1_punkte : res.team2_punkte, b: isTeam1 ? res.team2_punkte : res.team1_punkte } : null;
+        }
+        out.push(entry);
+      });
+    });
+    out.sort(function (a, b) { return a.plannedStart - b.plannedStart; });
+    return out;
+  }
+
+  function getGroupStatus(plan, results, gruppeId) {
+    var rounds = (plan.groups[gruppeId] || { rounds: [] }).rounds;
+    var totalRounds = rounds.length;
+    var currentRound = 1;
+    for (var i = 0; i < rounds.length; i++) {
+      var allDone = rounds[i].matches.every(function (m) { var r = resultOf(results, m.match_id); return r && r.status === 'beendet'; });
+      if (!allDone) { currentRound = rounds[i].rundenNr; break; }
+      currentRound = rounds[i].rundenNr + 1;
+    }
+    var isFinished = rounds.length > 0 && rounds.every(function (r) { return r.matches.every(function (m) { var res = resultOf(results, m.match_id); return res && res.status === 'beendet'; }); });
+    return { currentRound: currentRound, totalRounds: totalRounds, isFinished: isFinished };
+  }
+
+  function getStatus(config, plan, results) {
+    var hasPlan = plan && Object.keys(plan.groups || {}).length > 0 && Object.keys(plan.groups).some(function (g) { return plan.groups[g].rounds.length > 0; });
+    if (!hasPlan) return 'konfiguriert';
+    var anyOpen = false, anyResult = false;
+    Object.keys(plan.groups).forEach(function (g) {
+      plan.groups[g].rounds.forEach(function (round) {
+        round.matches.forEach(function (m) {
+          var r = resultOf(results, m.match_id);
+          if (r && r.status === 'beendet') anyResult = true; else anyOpen = true;
+        });
+      });
+    });
+    if (anyOpen) return 'laufend';
+    return anyResult ? 'abgeschlossen' : 'laufend';
+  }
+
+  // ============================================================
+  // public API
+  // ============================================================
+
+  return {
+    // time helpers
+    toMin: toMin, toHHMM: toHHMM,
+    // model
+    assignPlayerIds: assignPlayerIds, detectDuplicateNames: detectDuplicateNames, parseQuickEntry: parseQuickEntry,
+    normalizeConfig: normalizeConfig, denormalizeConfig: denormalizeConfig,
+    // validation
+    validateConfig: validateConfig,
+    // scheduling geometry (exposed for testing)
+    cutIntoSubWindows: cutIntoSubWindows, calcRounds: calcRounds, isAvailable: isAvailable, calcActive: calcActive,
+    buildGroupTimeline: buildGroupTimeline,
+    // prng (exposed for testing/determinism checks)
+    xmur3: xmur3, mulberry32: mulberry32, roundRng: roundRng, lotValue: lotValue,
+    // search helpers
+    fold: fold, levenshtein: levenshtein,
+    // plan lifecycle
+    generatePlan: generatePlan,
+    replan: replan,
+    shiftSchedule: shiftSchedule,
+    applyShift: applyShift,
+    shortenMatches: shortenMatches,
+    // ranking
+    computeRanking: computeRanking,
+    computeSpanne: computeSpanne,
+    getMatchTotalsStats: getMatchTotalsStats,
+    // status/search support
+    getPlayerSchedule: getPlayerSchedule,
+    getGroupStatus: getGroupStatus,
+    getStatus: getStatus
+  };
+});
+</script>
+
+<script id="mod-util">
+var App = window.App || (window.App = {});
+App.Util = (function () {
+  'use strict';
+
+  function uid(prefix) {
+    return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
+
+  function formatClock(min) { return Engine.toHHMM(min); }
+
+  function formatCountdown(ms) {
+    var totalSec = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(totalSec / 60);
+    var s = totalSec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  function downloadBlob(filename, content, mime) {
+    var blob = new Blob([content], { type: mime || 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function debounce(fn, ms) {
+    var t = null;
+    return function () {
+      var args = arguments, ctx = this;
+      clearTimeout(t);
+      t = setTimeout(function () { fn.apply(ctx, args); }, ms);
+    };
+  }
+
+  function qs(sel, root) { return (root || document).querySelector(sel); }
+  function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  return {
+    uid: uid, formatClock: formatClock, formatCountdown: formatCountdown, deepClone: deepClone,
+    downloadBlob: downloadBlob, escapeHtml: escapeHtml, debounce: debounce, qs: qs, qsa: qsa
+  };
+})();
+</script>
+
+<script id="mod-store">
+App.Store = (function () {
+  'use strict';
+
+  var INDEX_KEY = 'americano:index';
+  var ACTIVE_KEY = 'americano:aktiv';
+  function tKey(id) { return 'americano:t:' + id; }
+
+  var quotaBannerShown = false;
+
+  function safeParse(json, fallback) {
+    if (json == null) return fallback;
+    try {
+      var v = JSON.parse(json);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+
+  function getIndex() { return safeParse(localStorage.getItem(INDEX_KEY), []); }
+
+  function writeIndex(index) {
+    trySet(INDEX_KEY, JSON.stringify(index));
+  }
+
+  function upsertIndexEntry(entry) {
+    var index = getIndex();
+    var i = index.findIndex(function (e) { return e.id === entry.id; });
+    if (i === -1) index.push(entry); else index[i] = Object.assign({}, index[i], entry);
+    writeIndex(index);
+  }
+
+  function removeIndexEntry(id) {
+    writeIndex(getIndex().filter(function (e) { return e.id !== id; }));
+  }
+
+  function getActiveId() { return localStorage.getItem(ACTIVE_KEY); }
+
+  function setActiveId(id) { localStorage.setItem(ACTIVE_KEY, id); }
+
+  function getTournament(id) { return safeParse(localStorage.getItem(tKey(id)), null); }
+
+  function saveTournament(state) {
+    trySet(tKey(state.id), JSON.stringify(state));
+    var status = Engine.getStatus(state.config, state.plan, state.results);
+    upsertIndexEntry({ id: state.id, name: state.config.meta.name, datum: state.config.meta.datum, status: status, aktualisiert_am: Date.now() });
+  }
+
+  function deleteTournament(id) {
+    localStorage.removeItem(tKey(id));
+    removeIndexEntry(id);
+  }
+
+  function trySet(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (e) {
+      showQuotaBanner();
+      return false;
+    }
+  }
+
+  function showQuotaBanner() {
+    if (quotaBannerShown) return;
+    quotaBannerShown = true;
+    var el = document.createElement('div');
+    el.className = 'banner banner--danger no-print';
+    el.style.position = 'fixed'; el.style.top = '0'; el.style.left = '0'; el.style.right = '0'; el.style.zIndex = '9999';
+    el.innerHTML = '<strong>Speichern fehlgeschlagen -- Turnierdaten NICHT gesichert!</strong> ' +
+      'Der Speicherplatz (localStorage) ist voll. Bitte ältere Turniere exportieren und löschen. ' +
+      '<button id="quota-export-btn">Turniere verwalten</button>';
+    document.body.appendChild(el);
+    el.querySelector('#quota-export-btn').addEventListener('click', function () {
+      location.hash = '#/start';
+    });
+  }
+
+  function exportTournament(state) {
+    return JSON.stringify({ americanoExport: true, exportVersion: 1, exportedAt: new Date().toISOString(), tournament: state }, null, 2);
+  }
+
+  function exportAll() {
+    var all = getIndex().map(function (e) { return getTournament(e.id); }).filter(Boolean);
+    return JSON.stringify({ americanoExport: true, exportVersion: 1, exportedAt: new Date().toISOString(), tournaments: all }, null, 2);
+  }
+
+  function importJSON(json) {
+    var data = typeof json === 'string' ? JSON.parse(json) : json;
+    var incoming = data.tournament ? [data.tournament] : (data.tournaments || []);
+    var createdIds = [];
+    incoming.forEach(function (state) {
+      var existing = getTournament(state.id);
+      if (existing) {
+        state = App.Util.deepClone(state);
+        state.id = App.Util.uid('t');
+        state.config.meta.name = state.config.meta.name + ' (importiert)';
+      }
+      saveTournament(state);
+      createdIds.push(state.id);
+    });
+    return createdIds;
+  }
+
+  // switch order is always save-then-load, never reversed (§10.2)
+  function switchActive(currentState, newId) {
+    if (currentState) saveTournament(currentState);
+    setActiveId(newId);
+    return getTournament(newId);
+  }
+
+  return {
+    getIndex: getIndex, getActiveId: getActiveId, setActiveId: setActiveId,
+    getTournament: getTournament, saveTournament: saveTournament, deleteTournament: deleteTournament,
+    exportTournament: exportTournament, exportAll: exportAll, importJSON: importJSON,
+    switchActive: switchActive, trySet: trySet
+  };
+})();
+</script>
+
+<script id="mod-state">
+App.State = (function () {
+  'use strict';
+  var current = null;
+  var subscribers = [];
+
+  function get() { return current; }
+
+  function set(newState, opts) {
+    current = newState;
+    opts = opts || {};
+    if (opts.persist !== false && current) App.Store.saveTournament(current);
+    subscribers.forEach(function (fn) { fn(current); });
+    if (window.App.Sync && App.Sync.broadcastState) App.Sync.broadcastState(current);
+  }
+
+  function subscribe(fn) {
+    subscribers.push(fn);
+    return function () { subscribers = subscribers.filter(function (f) { return f !== fn; }); };
+  }
+
+  function loadActive() {
+    var id = App.Store.getActiveId();
+    current = id ? App.Store.getTournament(id) : null;
+    return current;
+  }
+
+  function createNew(name, datum) {
+    var id = App.Util.uid('t');
+    var state = {
+      id: id,
+      config: {
+        meta: { name: name || 'Neues Turnier', datum: datum || new Date().toISOString().slice(0, 10), seed: Date.now() },
+        zeit: { start: 600, ende: 1080, matchdauer_min: 12, wechselzeit_min: 3 },
+        courts: [1, 2, 3],
+        blockierte_fenster: [],
+        scoring: { modus: 'zeit', max_punkte_plausibilitaet: 40, mindest_runden_wertung: 3 },
+        gruppen: [],
+        timeslots: []
+      },
+      plan: { groups: {} },
+      results: {},
+      planVersion: 1,
+      replanHistory: [],
+      runtime: { currentRoundByGroup: {}, changeFlags: {}, rankingModePinned: {}, rankingModeSwitchNotice: {} }
+    };
+    App.Store.saveTournament(state);
+    return state;
+  }
+
+  // save-then-load, never reversed (§10.2)
+  function switchTo(id) {
+    current = App.Store.switchActive(current, id);
+    if (window.App.Timer && App.Timer.forceIdle) App.Timer.forceIdle();
+    subscribers.forEach(function (fn) { fn(current); });
+    return current;
+  }
+
+  return { get: get, set: set, subscribe: subscribe, loadActive: loadActive, createNew: createNew, switchTo: switchTo };
+})();
+</script>
+
+<script id="mod-views-start">
+App.Views = App.Views || {};
+App.Views.Start = (function () {
+  'use strict';
+
+  function render() {
+    var container = document.createElement('div');
+    var activeId = App.Store.getActiveId();
+    var index = App.Store.getIndex().sort(function (a, b) { return (b.aktualisiert_am || 0) - (a.aktualisiert_am || 0); });
+
+    var h = document.createElement('h1'); h.textContent = 'Turniere'; container.appendChild(h);
+
+    var toolbar = document.createElement('div');
+    toolbar.style.cssText = 'margin-bottom:1rem;display:flex;gap:8px';
+    var newBtn = document.createElement('button'); newBtn.className = 'primary'; newBtn.textContent = '+ Neues Turnier';
+    newBtn.addEventListener('click', function () {
+      var state = App.State.createNew();
+      App.State.switchTo(state.id);
+      location.hash = '#/setup';
+    });
+    var importBtn = document.createElement('button'); importBtn.textContent = 'Importieren…';
+    var fileInput = document.createElement('input'); fileInput.type = 'file'; fileInput.accept = '.json'; fileInput.style.display = 'none';
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files[0]; if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try { App.Store.importJSON(reader.result); App.Router.render(); }
+        catch (e) { alert('Import fehlgeschlagen: ' + e.message); }
+      };
+      reader.readAsText(file);
+    });
+    importBtn.addEventListener('click', function () { fileInput.click(); });
+    var exportAllBtn = document.createElement('button'); exportAllBtn.textContent = 'Alle exportieren';
+    exportAllBtn.addEventListener('click', function () {
+      App.Util.downloadBlob('americano-alle-turniere.json', App.Store.exportAll());
+    });
+    [newBtn, importBtn, fileInput, exportAllBtn].forEach(function (el) { toolbar.appendChild(el); });
+    container.appendChild(toolbar);
+
+    if (index.length === 0) {
+      var empty = document.createElement('p');
+      empty.style.color = 'var(--text-dim)';
+      empty.textContent = 'Noch keine Turniere. Lege ein neues an oder importiere eine Datei.';
+      container.appendChild(empty);
+      return container;
+    }
+
+    var table = document.createElement('table');
+    table.innerHTML = '<thead><tr><th>Name</th><th>Datum</th><th>Status</th><th>Zuletzt geändert</th><th></th></tr></thead>';
+    var tbody = document.createElement('tbody');
+    index.forEach(function (entry) {
+      var tr = document.createElement('tr');
+      if (entry.id === activeId) tr.style.outline = '1px solid var(--accent)';
+      var tdName = document.createElement('td'); tdName.textContent = entry.name + (entry.id === activeId ? ' (aktiv)' : '');
+      var tdDatum = document.createElement('td'); tdDatum.textContent = entry.datum || '';
+      var tdStatus = document.createElement('td'); tdStatus.textContent = entry.status;
+      var tdUpdated = document.createElement('td'); tdUpdated.textContent = entry.aktualisiert_am ? new Date(entry.aktualisiert_am).toLocaleString('de-CH') : '';
+      var tdActions = document.createElement('td');
+
+      function warnIfNeeded(cb) {
+        var cur = App.State.get();
+        var timerLive = window.App.Timer && App.Timer.getPhase && App.Timer.getPhase() !== 'idle';
+        var hasOpenResults = cur && cur.id === activeId && Object.keys(cur.plan.groups || {}).some(function (g) {
+          return (cur.plan.groups[g].rounds || []).some(function (r) {
+            return r.matches.some(function (m) { var res = cur.results[m.match_id]; return !res || res.status !== 'beendet'; });
+          });
+        });
+        if (entry.id === activeId && (timerLive || hasOpenResults)) {
+          if (!confirm('Im aktiven Turnier läuft der Timer oder es gibt offene Ergebnisse. Trotzdem wechseln?')) return;
+        }
+        cb();
+      }
+
+      var openBtn = document.createElement('button'); openBtn.textContent = 'Öffnen';
+      openBtn.addEventListener('click', function () { warnIfNeeded(function () { App.State.switchTo(entry.id); location.hash = '#/master'; }); });
+      var dupBtn = document.createElement('button'); dupBtn.textContent = 'Duplizieren';
+      dupBtn.addEventListener('click', function () {
+        var src = App.Store.getTournament(entry.id);
+        var copy = App.Util.deepClone(src);
+        copy.id = App.Util.uid('t');
+        copy.config.meta.name = src.config.meta.name + ' (Kopie)';
+        copy.config.meta.seed = Date.now();
+        copy.plan = { groups: {} }; copy.results = {};
+        copy.runtime = { currentRoundByGroup: {}, changeFlags: {}, rankingModePinned: {} };
+        App.Store.saveTournament(copy);
+        App.Router.render();
+      });
+      var expBtn = document.createElement('button'); expBtn.textContent = 'Exportieren';
+      expBtn.addEventListener('click', function () {
+        var st = App.Store.getTournament(entry.id);
+        App.Util.downloadBlob('turnier-' + st.config.meta.name.replace(/[^a-z0-9]+/gi, '-') + '.json', App.Store.exportTournament(st));
+      });
+      var delBtn = document.createElement('button'); delBtn.textContent = 'Löschen';
+      delBtn.addEventListener('click', function () {
+        if (!confirm('Turnier "' + entry.name + '" wirklich löschen? Ein Export wird vorher automatisch erstellt.')) return;
+        var st = App.Store.getTournament(entry.id);
+        App.Util.downloadBlob('turnier-' + entry.name.replace(/[^a-z0-9]+/gi, '-') + '-backup.json', App.Store.exportTournament(st));
+        App.Store.deleteTournament(entry.id);
+        if (entry.id === activeId) { localStorage.removeItem('americano:aktiv'); App.State.set(null, { persist: false }); }
+        App.Router.render();
+      });
+      [openBtn, dupBtn, expBtn, delBtn].forEach(function (b) { b.style.marginRight = '4px'; tdActions.appendChild(b); });
+
+      tr.appendChild(tdName); tr.appendChild(tdDatum); tr.appendChild(tdStatus); tr.appendChild(tdUpdated); tr.appendChild(tdActions);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    container.appendChild(table);
+    return container;
+  }
+
+  return { render: render };
+})();
+</script>
+
+<script id="mod-views-setup">
+App.Views = App.Views || {};
+App.Views.Setup = (function () {
+  'use strict';
+
+  var ACCENTS = ['#e63946', '#4f8cff', '#3ddc84', '#ffb020', '#a663cc', '#ff8fa3'];
+
+  function nextPlayerIndex(config) {
+    var max = 0;
+    (config.gruppen || []).forEach(function (g) {
+      (g.spieler || []).forEach(function (p) {
+        var m = /^p(\d+)$/.exec(p.id);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+    });
+    return max + 1;
+  }
+
+  function nextGroupId(config) {
+    var used = (config.gruppen || []).map(function (g) { return g.id; });
+    for (var c = 65; c < 91; c++) { var letter = String.fromCharCode(c); if (used.indexOf(letter) === -1) return letter; }
+    return 'G' + (used.length + 1);
+  }
+
+  function field(label, type, path, value) {
+    return '<label style="display:block;margin-bottom:8px">' + label + '<br>' +
+      '<input type="' + type + '" data-field="' + path + '" value="' + App.Util.escapeHtml(value) + '"></label>';
+  }
+
+  function setByPath(obj, path, value) {
+    var parts = path.split('.');
+    var cur = obj;
+    for (var i = 0; i < parts.length - 1; i++) cur = cur[parts[i]];
+    cur[parts[parts.length - 1]] = value;
+  }
+
+  function renderGroup(g) {
+    var dups = Engine.detectDuplicateNames(g.spieler || []);
+    var html = '<div class="panel" style="margin-bottom:0.75rem;border-left:4px solid ' + (g.accentColor || '#555') + '">';
+    html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">';
+    html += '<span class="group-badge" style="--group-accent:' + (g.accentColor || '#555') + '">' + App.Util.escapeHtml(g.id) + '</span>';
+    html += '<input type="text" data-g-id="' + g.id + '" data-g-field="name" value="' + App.Util.escapeHtml(g.name) + '" placeholder="Gruppenname">';
+    html += '<input type="color" data-g-id="' + g.id + '" data-g-field="accentColor" value="' + (g.accentColor || '#555555') + '">';
+    html += '<button data-action="remove-group" data-gid="' + g.id + '" style="margin-left:auto">Gruppe entfernen</button>';
+    html += '</div>';
+
+    if (dups.length) {
+      html += '<div class="banner banner--warn">Namensduplikate: ' + dups.map(function (d) { return App.Util.escapeHtml(d.name) + ' (' + d.ids.join(', ') + ')'; }).join('; ') + '</div>';
+    }
+
+    html += '<table><thead><tr><th>Name</th><th>ab</th><th>bis</th><th></th></tr></thead><tbody>';
+    (g.spieler || []).forEach(function (p) {
+      html += '<tr>' +
+        '<td>' + App.Util.escapeHtml(p.name) + ' <span style="color:var(--text-dim)">(' + p.id + ')</span></td>' +
+        '<td><input type="time" data-p-gid="' + g.id + '" data-p-id="' + p.id + '" data-p-field="ab" value="' + (p.ab != null ? Engine.toHHMM(p.ab) : '') + '"></td>' +
+        '<td><input type="time" data-p-gid="' + g.id + '" data-p-id="' + p.id + '" data-p-field="bis" value="' + (p.bis != null ? Engine.toHHMM(p.bis) : '') + '"></td>' +
+        '<td><button data-action="remove-player" data-gid="' + g.id + '" data-pid="' + p.id + '">Entfernen</button></td>' +
+        '</tr>';
+    });
+    html += '</tbody></table>';
+    html += '<p style="color:var(--text-dim);margin:4px 0">Schnellerfassung: eine Zeile pro Spieler, z.B. <code>Vorname Nachname; ab=15:00</code></p>';
+    html += '<textarea data-quick-gid="' + g.id + '" rows="3" style="width:100%" placeholder="Vorname Nachname\nVorname Nachname; ab=15:00"></textarea>';
+    html += '<button data-action="add-players" data-gid="' + g.id + '">Spieler hinzufügen</button>';
+    html += '</div>';
+    return html;
+  }
+
+  function buildHtml(config, v) {
+    var html = '';
+    html += '<h1>Setup: ' + App.Util.escapeHtml(config.meta.name) + '</h1>';
+
+    if (v.errors.length) {
+      html += '<div class="banner banner--danger"><strong>Fehler (blockieren die Generierung):</strong><ul>' +
+        v.errors.map(function (e) { return '<li>' + App.Util.escapeHtml(e.message) + '</li>'; }).join('') + '</ul></div>';
+    }
+    if (v.warnings.length) {
+      html += '<div class="banner banner--warn"><strong>Warnungen:</strong><ul>' +
+        v.warnings.map(function (e) { return '<li>' + App.Util.escapeHtml(e.message) + '</li>'; }).join('') + '</ul></div>';
+    }
+
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Allgemein</h2>';
+    html += field('Name', 'text', 'meta.name', config.meta.name);
+    html += field('Datum', 'date', 'meta.datum', config.meta.datum);
+    html += field('Seed', 'number', 'meta.seed', config.meta.seed);
+    html += '</div>';
+
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Zeit</h2>';
+    html += field('Start', 'time', 'zeit.start', Engine.toHHMM(config.zeit.start));
+    html += field('Ende', 'time', 'zeit.ende', Engine.toHHMM(config.zeit.ende));
+    html += field('Matchdauer (Min)', 'number', 'zeit.matchdauer_min', config.zeit.matchdauer_min);
+    html += field('Wechselzeit (Min)', 'number', 'zeit.wechselzeit_min', config.zeit.wechselzeit_min);
+    html += field('Courts (kommagetrennt)', 'text', 'courts', (config.courts || []).join(','));
+    html += field('Max. Punkte Plausibilität', 'number', 'scoring.max_punkte_plausibilitaet', config.scoring.max_punkte_plausibilitaet);
+    html += field('Mindestrundenzahl Wertung', 'number', 'scoring.mindest_runden_wertung', config.scoring.mindest_runden_wertung);
+    html += '</div>';
+
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Blockierte Fenster</h2><table><thead><tr><th>Von</th><th>Bis</th><th>Bezeichnung</th><th></th></tr></thead><tbody>';
+    (config.blockierte_fenster || []).forEach(function (b, i) {
+      html += '<tr>' +
+        '<td><input type="time" data-bf-idx="' + i + '" data-bf-field="von" value="' + Engine.toHHMM(b.von) + '"></td>' +
+        '<td><input type="time" data-bf-idx="' + i + '" data-bf-field="bis" value="' + Engine.toHHMM(b.bis) + '"></td>' +
+        '<td><input type="text" data-bf-idx="' + i + '" data-bf-field="bezeichnung" value="' + App.Util.escapeHtml(b.bezeichnung || '') + '"></td>' +
+        '<td><button data-action="remove-bf" data-idx="' + i + '">Entfernen</button></td>' +
+        '</tr>';
+    });
+    html += '</tbody></table><button data-action="add-bf">+ Blockiertes Fenster</button></div>';
+
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Gruppen</h2>';
+    (config.gruppen || []).forEach(function (g) { html += renderGroup(g); });
+    html += '<button data-action="add-group">+ Gruppe hinzufügen</button></div>';
+
+    html += '<div class="panel" style="margin-bottom:1rem"><h2>Timeslots</h2><table><thead><tr><th>Von</th><th>Bis</th><th>Gruppe</th><th>Courts</th><th></th></tr></thead><tbody>';
+    (config.timeslots || []).forEach(function (t, i) {
+      html += '<tr>' +
+        '<td><input type="time" data-ts-idx="' + i + '" data-ts-field="von" value="' + Engine.toHHMM(t.von) + '"></td>' +
+        '<td><input type="time" data-ts-idx="' + i + '" data-ts-field="bis" value="' + Engine.toHHMM(t.bis) + '"></td>' +
+        '<td><select data-ts-idx="' + i + '" data-ts-field="gruppe">' + (config.gruppen || []).map(function (g) { return '<option value="' + g.id + '"' + (g.id === t.gruppe ? ' selected' : '') + '>' + App.Util.escapeHtml(g.name) + '</option>'; }).join('') + '</select></td>' +
+        '<td>' + (config.courts || []).map(function (c) { return '<label style="margin-right:6px"><input type="checkbox" data-ts-idx="' + i + '" data-ts-court="' + c + '" ' + ((t.courts || []).indexOf(c) !== -1 ? 'checked' : '') + '> ' + c + '</label>'; }).join('') + '</td>' +
+        '<td><button data-action="remove-ts" data-idx="' + i + '">Entfernen</button></td>' +
+        '</tr>';
+    });
+    html += '</tbody></table><button data-action="add-ts">+ Timeslot hinzufügen</button></div>';
+
+    html += '<div class="panel" style="margin-bottom:1rem">' +
+      '<button class="primary" data-action="generate-plan">Spielplan generieren</button> ' +
+      '<button data-action="export">Als JSON exportieren</button>' +
+      '</div>';
+
+    return html;
+  }
+
+  function attachHandlers(root, state) {
+    var config = state.config;
+
+    root.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.dataset.field) {
+        if (t.dataset.field === 'courts') {
+          config.courts = t.value.split(',').map(function (s) { return parseInt(s.trim(), 10); }).filter(function (n) { return !isNaN(n); });
+        } else if (t.type === 'number') {
+          setByPath(config, t.dataset.field, Number(t.value));
+        } else if (t.type === 'time') {
+          setByPath(config, t.dataset.field, Engine.toMin(t.value));
+        } else {
+          setByPath(config, t.dataset.field, t.value);
+        }
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.bfIdx != null) {
+        var bf = config.blockierte_fenster[t.dataset.bfIdx];
+        bf[t.dataset.bfField] = t.dataset.bfField === 'bezeichnung' ? t.value : Engine.toMin(t.value);
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.tsIdx != null && t.dataset.tsField) {
+        var ts = config.timeslots[t.dataset.tsIdx];
+        ts[t.dataset.tsField] = t.dataset.tsField === 'gruppe' ? t.value : Engine.toMin(t.value);
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.tsIdx != null && t.dataset.tsCourt != null) {
+        var ts2 = config.timeslots[t.dataset.tsIdx];
+        var court = parseInt(t.dataset.tsCourt, 10);
+        ts2.courts = ts2.courts || [];
+        var idx = ts2.courts.indexOf(court);
+        if (t.checked && idx === -1) ts2.courts.push(court);
+        if (!t.checked && idx !== -1) ts2.courts.splice(idx, 1);
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.gId && t.dataset.gField) {
+        var g = config.gruppen.filter(function (g) { return g.id === t.dataset.gId; })[0];
+        g[t.dataset.gField] = t.value;
+        App.State.set(state); App.Router.render();
+      } else if (t.dataset.pGid && t.dataset.pId && t.dataset.pField) {
+        var grp = config.gruppen.filter(function (g) { return g.id === t.dataset.pGid; })[0];
+        var pl = grp.spieler.filter(function (p) { return p.id === t.dataset.pId; })[0];
+        if (t.value) pl[t.dataset.pField] = Engine.toMin(t.value); else delete pl[t.dataset.pField];
+        App.State.set(state); App.Router.render();
+      }
+    });
+
+    root.addEventListener('click', function (e) {
+      var t = e.target;
+      var action = t.dataset.action;
+      if (!action) return;
+      if (action === 'add-bf') {
+        config.blockierte_fenster = config.blockierte_fenster || [];
+        config.blockierte_fenster.push({ von: config.zeit.start, bis: config.zeit.start + 20, bezeichnung: '' });
+      } else if (action === 'remove-bf') {
+        config.blockierte_fenster.splice(parseInt(t.dataset.idx, 10), 1);
+      } else if (action === 'add-group') {
+        var id = nextGroupId(config);
+        config.gruppen = config.gruppen || [];
+        config.gruppen.push({ id: id, name: 'Gruppe ' + id, accentColor: ACCENTS[config.gruppen.length % ACCENTS.length], spieler: [] });
+      } else if (action === 'remove-group') {
+        if (!confirm('Gruppe wirklich entfernen?')) return;
+        config.gruppen = config.gruppen.filter(function (g) { return g.id !== t.dataset.gid; });
+        config.timeslots = config.timeslots.filter(function (ts) { return ts.gruppe !== t.dataset.gid; });
+      } else if (action === 'remove-player') {
+        var grpR = config.gruppen.filter(function (g) { return g.id === t.dataset.gid; })[0];
+        grpR.spieler = grpR.spieler.filter(function (p) { return p.id !== t.dataset.pid; });
+      } else if (action === 'add-players') {
+        var grp2 = config.gruppen.filter(function (g) { return g.id === t.dataset.gid; })[0];
+        var textarea = root.querySelector('textarea[data-quick-gid="' + t.dataset.gid + '"]');
+        var parsed = Engine.parseQuickEntry(textarea.value);
+        if (parsed.length === 0) return;
+        var withIds = Engine.assignPlayerIds(parsed, nextPlayerIndex(config));
+        withIds.forEach(function (p) {
+          if (p.ab != null) p.ab = Engine.toMin(p.ab);
+          if (p.bis != null) p.bis = Engine.toMin(p.bis);
+        });
+        grp2.spieler = (grp2.spieler || []).concat(withIds);
+      } else if (action === 'add-ts') {
+        config.timeslots = config.timeslots || [];
+        var firstGroup = (config.gruppen[0] || {}).id;
+        config.timeslots.push({ id: App.Util.uid('ts'), von: config.zeit.start, bis: config.zeit.ende, gruppe: firstGroup, courts: (config.courts || []).slice() });
+      } else if (action === 'remove-ts') {
+        config.timeslots.splice(parseInt(t.dataset.idx, 10), 1);
+      } else if (action === 'generate-plan') {
+        var v = Engine.validateConfig(config);
+        if (v.errors.length) { alert('Es gibt noch Fehler, die die Generierung blockieren.'); return; }
+        var hasExistingPlan = state.plan && Object.keys(state.plan.groups).length > 0 &&
+          Object.keys(state.plan.groups).some(function (g) { return state.plan.groups[g].rounds.length > 0; });
+        if (!hasExistingPlan) {
+          state.plan = Engine.generatePlan(config, config.meta.seed);
+          state.planVersion = 1;
+        } else {
+          // §8 replan: freeze everything up to each group's current round, regenerate the tail only.
+          var playersById = {};
+          config.gruppen.forEach(function (g) { g.spieler.forEach(function (p) { playersById[p.id] = p; }); });
+          var fromRoundNrByGroup = {};
+          config.gruppen.forEach(function (g) {
+            fromRoundNrByGroup[g.id] = Engine.getGroupStatus(state.plan, state.results, g.id).currentRound;
+          });
+          // §9.5: capture pre-replan spanne (unpinned groups only) so a 0/>=1 crossing can be flagged explicitly.
+          var spanneBefore = {};
+          config.gruppen.forEach(function (g) {
+            if (!state.runtime.rankingModePinned[g.id]) {
+              spanneBefore[g.id] = Engine.computeSpanne(config, state.plan, g.id, config.scoring.mindest_runden_wertung).spanne;
+            }
+          });
+          var replanResult = Engine.replan(config, state.plan, state.results, fromRoundNrByGroup, playersById);
+          state.plan = replanResult.plan;
+          state.planVersion = (state.planVersion || 1) + 1;
+          var changedCount = 0;
+          var changeLines = [];
+          Object.keys(replanResult.diffs).forEach(function (gid) {
+            replanResult.diffs[gid].roundDiffs.forEach(function (rd) {
+              changedCount++;
+              (rd.courtDiffs || []).forEach(function (cd) {
+                changeLines.push(gid + ' Runde ' + rd.rundenNr + ', Court ' + cd.court + ': ' + cd.changeDescription);
+                (cd.after ? cd.after.team1.concat(cd.after.team2) : []).forEach(function (pid) {
+                  state.runtime.changeFlags[pid + ':' + rd.rundenNr] = 'Version ' + state.planVersion;
+                });
+              });
+            });
+          });
+          state.runtime.rankingModeSwitchNotice = state.runtime.rankingModeSwitchNotice || {};
+          Object.keys(spanneBefore).forEach(function (gid) {
+            var spanneAfter = Engine.computeSpanne(config, state.plan, gid, config.scoring.mindest_runden_wertung).spanne;
+            var wasZero = spanneBefore[gid] === 0, isZero = spanneAfter === 0;
+            if (wasZero !== isZero) {
+              var msg = 'Wertungsmodus gewechselt: ' + (wasZero ? 'Gesamtpunkte' : 'Punktequote') + ' -> ' + (isZero ? 'Gesamtpunkte' : 'Punktequote') +
+                ' (Spanne ' + spanneBefore[gid] + ' -> ' + spanneAfter + ' Runden, seit Version ' + state.planVersion + ').';
+              state.runtime.rankingModeSwitchNotice[gid] = msg;
+              changeLines.push('Gruppe ' + gid + ': ' + msg);
+            }
+          });
+          state.replanHistory = state.replanHistory || [];
+          state.replanHistory.push({ at: Date.now(), fromPlanVersion: state.planVersion - 1, toPlanVersion: state.planVersion, changedRounds: changedCount });
+          if (changedCount > 0) alert('Neu geplant (Version ' + state.planVersion + '). ' + changedCount + ' Runde(n) geändert:\n' + changeLines.slice(0, 10).join('\n') + (changeLines.length > 10 ? '\n…' : ''));
+          else alert('Neu geplant (Version ' + state.planVersion + '). Keine Änderungen an den verbleibenden Runden.');
+        }
+        state.results = state.results || {};
+        App.State.set(state);
+        location.hash = '#/master';
+        return;
+      } else if (action === 'export') {
+        App.Util.downloadBlob('turnier-' + config.meta.name.replace(/[^a-z0-9]+/gi, '-') + '.json', App.Store.exportTournament(state));
+        return;
+      }
+      App.State.set(state); App.Router.render();
+    });
+  }
+
+  function render() {
+    var state = App.State.get();
+    if (!state) { var p = document.createElement('p'); p.textContent = 'Kein aktives Turnier. Bitte zuerst eines anlegen.'; return p; }
+    var config = state.config;
+    var v = Engine.validateConfig(config);
+    var root = document.createElement('div');
+    root.innerHTML = buildHtml(config, v);
+    attachHandlers(root, state);
+    return root;
+  }
+
+  return { render: render };
+})();
+</script>
+
+<script id="mod-views-master">
+App.Views = App.Views || {};
+App.Views.Master = (function () {
+  'use strict';
+
+  function playerName(config, id) {
+    for (var i = 0; i < config.gruppen.length; i++) {
+      var p = config.gruppen[i].spieler.filter(function (p) { return p.id === id; })[0];
+      if (p) return p.name;
+    }
+    return id;
+  }
+
+  function teamNames(config, team) { return team.map(function (id) { return playerName(config, id); }).join(' / '); }
+
+  function renderGroupTable(state, group) {
+    var config = state.config;
+    var rounds = (state.plan.groups[group.id] || { rounds: [] }).rounds;
+    var html = '<div class="panel" style="margin-bottom:1rem">';
+    html += '<h2><span class="group-badge" style="--group-accent:' + group.accentColor + '">' + App.Util.escapeHtml(group.id) + '</span> ' + App.Util.escapeHtml(group.name) + '</h2>';
+    if (rounds.length === 0) {
+      html += '<p style="color:var(--text-dim)">Noch kein Plan generiert.</p></div>';
+      return html;
+    }
+    html += '<table><thead><tr><th>Runde</th><th>Zeit</th><th>Court</th><th>Team 1</th><th></th><th>Team 2</th><th>Status</th></tr></thead><tbody>';
+    rounds.forEach(function (round) {
+      var rowspan = Math.max(round.matches.length, 1);
+      html += '<tr class="round-block">';
+      html += '<td rowspan="' + rowspan + '">' + round.rundenNr + '</td>';
+      html += '<td rowspan="' + rowspan + '">ca. ' + Engine.toHHMM(round.start) + '</td>';
+      round.matches.forEach(function (m, i) {
+        if (i > 0) html += '</tr><tr class="round-block">';
+        var res = state.results[m.match_id];
+        var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '<span style="color:var(--warn)">offen</span>';
+        html += '<td>' + m.court + '</td>';
+        html += '<td>' + App.Util.escapeHtml(teamNames(config, m.team1)) + '</td>';
+        html += '<td style="color:var(--text-dim)">vs</td>';
+        html += '<td>' + App.Util.escapeHtml(teamNames(config, m.team2)) + '</td>';
+        html += '<td><a href="#" class="no-print" data-action="edit-result" data-match="' + m.match_id + '" style="color:inherit;text-decoration:underline dotted">' + status + '</a></td>';
+      });
+      html += '</tr>';
+      if (round.freilos.length) {
+        html += '<tr class="round-block"><td colspan="2"></td><td colspan="4" style="color:var(--text-dim)">Freilos: ' +
+          round.freilos.map(function (id) { return App.Util.escapeHtml(playerName(config, id)); }).join(', ') + '</td><td></td></tr>';
+      }
+      if (round.meta && round.meta.unavoidableRepeatNote) {
+        html += '<tr class="round-block"><td colspan="7" style="color:var(--text-dim);font-size:12px">Hinweis: Ab dieser Runde wiederholen sich Paarungen (bei kleinen Gruppen unvermeidbar).</td></tr>';
+      }
+      if (round.meta && round.meta.timeLimitHit) {
+        html += '<tr class="round-block"><td colspan="7" style="color:var(--danger);font-size:12px">Runde ' + round.rundenNr + ': Zeitlimit erreicht, Plan möglicherweise nicht reproduzierbar.</td></tr>';
+      }
+    });
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function render() {
+    var state = App.State.get();
+    var root = document.createElement('div');
+    if (!state) { root.innerHTML = '<p style="color:var(--text-dim)">Kein aktives Turnier.</p>'; return root; }
+    var html = '<h1>Master-Übersicht: ' + App.Util.escapeHtml(state.config.meta.name) + ' <span style="font-size:14px;color:var(--text-dim);font-weight:normal">Plan-Version ' + (state.planVersion || 1) + ' &middot; Seed ' + App.Util.escapeHtml(state.config.meta.seed) + '</span></h1>';
+    html += '<div class="no-print" style="margin-bottom:1rem"><button data-action="print">Drucken</button> <button data-action="csv">Rangliste als CSV</button></div>';
+    if (!state.plan || Object.keys(state.plan.groups).length === 0 || state.config.gruppen.length === 0) {
+      html += '<p style="color:var(--text-dim)">Noch kein Plan generiert. Bitte zuerst im Setup generieren.</p>';
+    } else {
+      state.config.gruppen.forEach(function (g) { html += renderGroupTable(state, g); });
+    }
+    root.innerHTML = html;
+    root.addEventListener('click', function (e) {
+      if (e.target.dataset.action === 'print') window.print();
+      if (e.target.dataset.action === 'csv') {
+        state.config.gruppen.forEach(function (g) {
+          var ranking = Engine.computeRanking(state.config, state.plan, state.results, g.id, state.runtime.rankingModePinned[g.id]);
+          App.Util.downloadBlob('rangliste_' + g.id + '_' + state.config.meta.name.replace(/[^a-z0-9]+/gi, '-') + '.csv', App.Views.Ranking ? App.Views.Ranking.toCsv(ranking) : '', 'text/csv;charset=utf-8');
+        });
+      }
+      if (e.target.dataset.action === 'edit-result') {
+        e.preventDefault();
+        var matchId = e.target.dataset.match;
+        var existing = state.results[matchId];
+        var input = prompt('Ergebnis für ' + matchId + ' (Format: 21:15), leer lassen um als offen zu markieren:',
+          existing && existing.status === 'beendet' ? (existing.team1_punkte + ':' + existing.team2_punkte) : '');
+        if (input === null) return;
+        input = input.trim();
+        if (input === '') { delete state.results[matchId]; }
+        else {
+          var parts = input.split(':').map(function (s) { return parseInt(s.trim(), 10); });
+          if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) { alert('Ungültiges Format. Bitte "Zahl:Zahl" eingeben.'); return; }
+          state.results[matchId] = { team1_punkte: parts[0], team2_punkte: parts[1], status: 'beendet', enteredAt: Date.now() };
+        }
+        App.State.set(state);
+        App.Router.render();
+      }
+    });
+    return root;
+  }
+
+  return { render: render, playerName: playerName, teamNames: teamNames };
+})();
+</script>
+
+<script id="mod-sync">
+App.Sync = (function () {
+  'use strict';
+  var displayWin = null;
+  var seq = 0;
+  var lastPong = 0;
+  var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('americano') : null;
+
+  function openDisplay() {
+    var url = location.pathname + '?view=display';
+    displayWin = window.open(url, 'americano-display', 'popup=yes,width=1280,height=720');
+    return displayWin;
+  }
+
+  function send(type, payload) {
+    seq++;
+    var msg = { type: type, payload: payload, seq: seq, ts: Date.now() };
+    try { if (displayWin && !displayWin.closed) displayWin.postMessage(msg, location.origin); } catch (e) {}
+    if (bc) { try { bc.postMessage(msg); } catch (e) {} }
+  }
+
+  function broadcastState(state) { send('STATE_PATCH', state); }
+  function broadcastTimer(timerState) { send('TIMER_PATCH', timerState); }
+  function broadcastKiosk(cmd) { send('KIOSK_CMD', cmd); }
+  function broadcastActiveSwitch(state) { send('ACTIVE_SWITCH', state); }
+
+  function handleIncoming(msg) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'HELLO') { send('WELCOME', App.State.get()); }
+    if (msg.type === 'PONG') { lastPong = Date.now(); }
+  }
+  window.addEventListener('message', function (e) { handleIncoming(e.data); });
+  if (bc) bc.onmessage = function (e) { handleIncoming(e.data); };
+
+  setInterval(function () { send('PING', {}); }, 2000);
+
+  function isDisplayConnected() { return Date.now() - lastPong < 5000; }
+  function hasDisplayWindow() { return !!(displayWin && !displayWin.closed); }
+
+  return {
+    openDisplay: openDisplay, send: send,
+    broadcastState: broadcastState, broadcastTimer: broadcastTimer, broadcastKiosk: broadcastKiosk, broadcastActiveSwitch: broadcastActiveSwitch,
+    isDisplayConnected: isDisplayConnected, hasDisplayWindow: hasDisplayWindow
+  };
+})();
+</script>
+
+<script id="mod-views-display">
+App.Views = App.Views || {};
+App.Views.Display = (function () {
+  'use strict';
+  var state = null;
+  var timerState = null;
+  var bc = ('BroadcastChannel' in window) ? new BroadcastChannel('americano') : null;
+  var kiosk = { pinned: null, rotationMs: 8000, panels: { current: true, next: true, ranking: true } };
+  var rotationIdx = 0;
+  var rotationTimer = null;
+
+  function safeParseTimer(activeId) {
+    try { return JSON.parse(localStorage.getItem('americano:timer:' + (activeId || '_none_'))); } catch (e) { return null; }
+  }
+
+  function bootstrapFromLocalStorage() {
+    var activeId = localStorage.getItem('americano:aktiv');
+    var next = activeId ? App.Store.getTournament(activeId) : null;
+    if (next && (!state || state.id !== next.id || JSON.stringify(next) !== JSON.stringify(state))) { state = next; }
+    else if (!next) { state = null; }
+    timerState = safeParseTimer(activeId);
+    render();
+  }
+
+  function replyPong() {
+    try { if (window.opener) window.opener.postMessage({ type: 'PONG', payload: {}, seq: 0, ts: Date.now() }, location.origin); } catch (e) {}
+    if (bc) { try { bc.postMessage({ type: 'PONG', payload: {}, seq: 0, ts: Date.now() }); } catch (e) {} }
+  }
+
+  function handleMessage(msg) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'WELCOME' || msg.type === 'STATE_PATCH' || msg.type === 'ACTIVE_SWITCH') { state = msg.payload; render(); }
+    else if (msg.type === 'TIMER_PATCH') { timerState = msg.payload; render(); }
+    else if (msg.type === 'KIOSK_CMD') { kiosk = Object.assign(kiosk, msg.payload); render(); }
+    else if (msg.type === 'PING') { replyPong(); }
+  }
+
+  function currentRoundFor(gruppeId) {
+    var fromRuntime = state.runtime && state.runtime.currentRoundByGroup && state.runtime.currentRoundByGroup[gruppeId];
+    if (fromRuntime) return fromRuntime;
+    return Engine.getGroupStatus(state.plan, state.results, gruppeId).currentRound;
+  }
+
+  function playerName(id) { return App.Views.Master ? App.Views.Master.playerName(state.config, id) : id; }
+
+  function buildTiles(offset) {
+    var tiles = [];
+    if (!state || !state.plan) return tiles;
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      var roundNr = currentRoundFor(g.id) + (offset || 0);
+      var round = rounds.filter(function (r) { return r.rundenNr === roundNr; })[0];
+      if (!round) return;
+      round.matches.forEach(function (m) {
+        tiles.push({ court: m.court, gruppe: g, team1: m.team1.map(playerName), team2: m.team2.map(playerName) });
+      });
+    });
+    tiles.sort(function (a, b) { return a.court - b.court; });
+    return tiles;
+  }
+
+  function buildByeLists(offset) {
+    var lists = [];
+    if (!state || !state.plan) return lists;
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      var roundNr = currentRoundFor(g.id) + (offset || 0);
+      var round = rounds.filter(function (r) { return r.rundenNr === roundNr; })[0];
+      if (!round || round.freilos.length === 0) return;
+      lists.push({ gruppe: g, names: round.freilos.map(playerName) });
+    });
+    return lists;
+  }
+
+  function roundLabel(offset) {
+    if (!state || !state.plan) return '';
+    return state.config.gruppen.map(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      if (!rounds.length) return null;
+      // §7.2.5/AC43: once a group finishes its timeslot, only its counter disappears -- the
+      // timer (and the other groups' counters) keep running.
+      if (Engine.getGroupStatus(state.plan, state.results, g.id).isFinished) return null;
+      return '<span style="color:' + g.accentColor + '">' + g.id + ': Runde ' + (currentRoundFor(g.id) + (offset || 0)) + '/' + rounds.length + '</span>';
+    }).filter(Boolean).join(' · ');
+  }
+
+  // §7.1 Wechselphase: during the changeover, show the NEXT round prominently so people go
+  // straight to the right court -- described in the spec as the single biggest UX win of the app.
+  function isChangeoverPhase() {
+    return timerState && (timerState.phase === 'match_expired' || timerState.phase === 'changeover' || timerState.phase === 'changeover_expired');
+  }
+
+  function timerCountdownHtml() {
+    if (!timerState || timerState.phase === 'idle') return { text: '--:--', cls: 'timer--neutral' };
+    var now = Date.now();
+    if (timerState.phase === 'running') {
+      var rest = timerState.endTimestamp - now;
+      var cls = rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
+      return { text: App.Util.formatCountdown(rest), cls: cls };
+    }
+    if (timerState.phase === 'paused') return { text: App.Util.formatCountdown(timerState.restMs), cls: 'timer--neutral' };
+    if (timerState.phase === 'match_expired') return { text: 'ZEIT', cls: 'timer--expired' };
+    if (timerState.phase === 'changeover') {
+      var restC = timerState.changeoverEnd - now;
+      return { text: 'Wechsel ' + App.Util.formatCountdown(restC), cls: 'timer--last-minute' };
+    }
+    if (timerState.phase === 'changeover_expired') return { text: 'Runde starten', cls: 'timer--expired' };
+    return { text: '--:--', cls: 'timer--neutral' };
+  }
+
+  function renderTimerArea() {
+    var el = document.getElementById('display-countdown');
+    if (!el) return;
+    var info = timerCountdownHtml();
+    el.textContent = info.text;
+    el.parentElement.className = 'display-header ' + info.cls;
+  }
+
+  function renderRoundPanel(offset, showNextLabel) {
+    var tiles = buildTiles(offset);
+    var byeLists = buildByeLists(offset);
+    var info = timerCountdownHtml();
+
+    var html = '';
+    html += '<div class="display-header ' + info.cls + '" style="padding:var(--space-4);border-radius:var(--radius)">';
+    html += '<div class="display-round-label">' + (showNextLabel ? '<strong>Als Nächstes:</strong> ' : '') + roundLabel(offset) + '</div>';
+    html += '<div class="display-countdown" id="display-countdown">' + info.text + '</div>';
+    html += '</div>';
+
+    var cols = Math.min(Math.max(tiles.length, 1), 3);
+    html += '<div class="court-grid" style="grid-template-columns:repeat(' + cols + ',1fr)">';
+    if (tiles.length === 0) {
+      html += '<div class="court-tile"><div class="court-num">Keine weitere Runde</div></div>';
+    }
+    tiles.forEach(function (t) {
+      html += '<div class="court-tile">';
+      html += '<div class="court-num">Court ' + t.court + ' <span class="group-badge" style="--group-accent:' + t.gruppe.accentColor + '">' + t.gruppe.id + '</span></div>';
+      html += '<div class="team">' + t.team1.join(' / ') + '</div>';
+      html += '<div class="vs">vs</div>';
+      html += '<div class="team">' + t.team2.join(' / ') + '</div>';
+      html += '</div>';
+    });
+    html += '</div>';
+
+    html += '<div class="bye-list">';
+    byeLists.forEach(function (bl) {
+      html += '<div><span class="group-badge" style="--group-accent:' + bl.gruppe.accentColor + '">' + bl.gruppe.id + '</span> Freilos: ' + bl.names.join(', ') + '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function renderRankingPanel(gruppeId) {
+    var g = state.config.gruppen.filter(function (x) { return x.id === gruppeId; })[0];
+    if (!g) return '';
+    var ranking = Engine.computeRanking(state.config, state.plan, state.results, gruppeId, state.runtime.rankingModePinned && state.runtime.rankingModePinned[gruppeId]);
+    var html = '<div class="display-header timer--neutral" style="padding:var(--space-4);border-radius:var(--radius)">';
+    html += '<div class="display-round-label"><span class="group-badge" style="--group-accent:' + g.accentColor + '">' + g.id + '</span> Rangliste' + (ranking.vorlaeufig ? ' (vorläufig)' : '') + '</div>';
+    html += '</div>';
+    html += '<div class="court-tile" style="flex:1;overflow:auto">';
+    html += '<table style="width:100%;font-size:22px"><thead><tr><th>#</th><th>Name</th><th>Punkte</th><th>Quote</th></tr></thead><tbody>';
+    ranking.rows.slice(0, 12).forEach(function (r) {
+      html += '<tr><td>' + r.rang + '</td><td>' + App.Util.escapeHtml(r.name) + '</td><td>' + r.punkte_fuer + '</td><td>' + (r.punktequote == null ? '–' : (r.punktequote * 100).toFixed(0) + '%') + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function rotationSteps() {
+    var steps = [];
+    if (kiosk.panels.current) steps.push({ type: 'current' });
+    if (kiosk.panels.next) steps.push({ type: 'next' });
+    if (kiosk.panels.ranking && state && state.config) {
+      state.config.gruppen.forEach(function (g) {
+        if ((state.plan.groups[g.id] || { rounds: [] }).rounds.length) steps.push({ type: 'ranking', gruppeId: g.id });
+      });
+    }
+    return steps.length ? steps : [{ type: 'current' }];
+  }
+
+  function currentStep() {
+    if (isChangeoverPhase()) return { type: 'next' };
+    if (kiosk.pinned) {
+      if (kiosk.pinned === 'ranking') return { type: 'ranking', gruppeId: (state.config.gruppen[0] || {}).id };
+      return { type: kiosk.pinned };
+    }
+    var steps = rotationSteps();
+    return steps[rotationIdx % steps.length];
+  }
+
+  function render() {
+    var root = document.getElementById('app-root');
+    if (!state) {
+      root.innerHTML = '<p style="color:var(--text-dim);padding:2rem">Kein Turnier aktiv.</p>';
+      return;
+    }
+    var step = currentStep();
+    var html;
+    if (step.type === 'next') html = renderRoundPanel(1, true);
+    else if (step.type === 'ranking') html = renderRankingPanel(step.gruppeId);
+    else html = renderRoundPanel(0, false);
+    root.innerHTML = html;
+  }
+
+  function advanceRotation() {
+    if (kiosk.pinned || isChangeoverPhase()) return; // manual pin or the automatic changeover view always wins
+    var steps = rotationSteps();
+    rotationIdx = (rotationIdx + 1) % steps.length;
+    render();
+  }
+
+  function requestFullscreen() {
+    var el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+  }
+
+  function start() {
+    bootstrapFromLocalStorage();
+    window.addEventListener('message', function (e) { handleMessage(e.data); });
+    if (bc) bc.onmessage = function (e) { handleMessage(e.data); };
+    if (window.opener) {
+      try { window.opener.postMessage({ type: 'HELLO', payload: {}, seq: 0, ts: Date.now() }, location.origin); } catch (e) {}
+    }
+    window.addEventListener('storage', function () { bootstrapFromLocalStorage(); });
+    setInterval(bootstrapFromLocalStorage, 1000);
+    setInterval(renderTimerArea, 200);
+    setInterval(advanceRotation, kiosk.rotationMs);
+    document.addEventListener('keydown', function (e) { if (e.key === 'f' || e.key === 'F') requestFullscreen(); });
+    document.addEventListener('click', function () { requestFullscreen(); }, { once: true });
+  }
+
+  return { start: start };
+})();
+</script>
+
+<script id="mod-timer">
+App.Timer = (function () {
+  'use strict';
+  var subscribers = [];
+  var tickInterval = null;
+
+  function scopeId() {
+    var active = App.State.get();
+    return (active && active.id) || '_none_';
+  }
+  function key() { return 'americano:timer:' + scopeId(); }
+
+  function defaultMinutes() {
+    var active = App.State.get();
+    return (active && active.config && active.config.zeit && active.config.zeit.matchdauer_min) || 12;
+  }
+  function defaultChangeoverMinutes() {
+    var active = App.State.get();
+    return (active && active.config && active.config.zeit && active.config.zeit.wechselzeit_min) || 3;
+  }
+
+  function defaultState() {
+    return {
+      version: 1, phase: 'idle', minutes: defaultMinutes(), isOverridden: false,
+      endTimestamp: null, restMs: null,
+      changeoverMinutes: defaultChangeoverMinutes(), changeoverEnd: null, blinkAcked: false,
+      roundCounter: 1, audioEnabled: false, updatedAt: Date.now(), updatedBy: 'control'
+    };
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(key());
+      if (!raw) return defaultState();
+      var s = JSON.parse(raw);
+      return s || defaultState();
+    } catch (e) { return defaultState(); }
+  }
+
+  function save(s) {
+    s.updatedAt = Date.now(); s.updatedBy = 'control';
+    App.Store.trySet(key(), JSON.stringify(s));
+    if (window.App.Sync && App.Sync.broadcastTimer) App.Sync.broadcastTimer(s);
+    notify(s);
+  }
+
+  function notify(s) { subscribers.forEach(function (fn) { fn(s); }); }
+  function onChange(fn) { subscribers.push(fn); return function () { subscribers = subscribers.filter(function (f) { return f !== fn; }); }; }
+
+  function get() { return load(); }
+  function getPhase() { return load().phase; }
+
+  function start(minutes) {
+    var s = load();
+    var suggested = defaultMinutes();
+    var mins = minutes != null ? minutes : s.minutes;
+    var wasChangeoverExpired = (s.phase === 'changeover_expired');
+    s.minutes = mins;
+    s.isOverridden = mins !== suggested;
+    s.phase = 'running';
+    s.endTimestamp = Date.now() + mins * 60000;
+    s.restMs = null;
+    s.blinkAcked = false;
+    s.changeoverEnd = null;
+    if (wasChangeoverExpired) s.roundCounter = (s.roundCounter || 1) + 1;
+    save(s);
+  }
+  function pause() {
+    var s = load(); if (s.phase !== 'running') return;
+    s.restMs = s.endTimestamp - Date.now(); s.endTimestamp = null; s.phase = 'paused';
+    save(s);
+  }
+  function resume() {
+    var s = load(); if (s.phase !== 'paused') return;
+    s.endTimestamp = Date.now() + s.restMs; s.restMs = null; s.phase = 'running';
+    save(s);
+  }
+  function reset() {
+    var s = load();
+    s.phase = 'idle'; s.endTimestamp = null; s.restMs = null; s.blinkAcked = false; s.changeoverEnd = null;
+    save(s);
+  }
+  function adjust(deltaMin) {
+    var s = load();
+    var deltaMs = deltaMin * 60000;
+    if (s.phase === 'running') s.endTimestamp += deltaMs;
+    else if (s.phase === 'paused') s.restMs = Math.max(0, s.restMs + deltaMs);
+    else return;
+    s.isOverridden = true;
+    save(s);
+  }
+  function ackBlink() {
+    var s = load();
+    if (s.phase === 'match_expired') { s.phase = 'changeover'; s.blinkAcked = true; }
+    else if (s.phase === 'changeover_expired') { s.blinkAcked = true; }
+    save(s);
+  }
+  function setRoundCounter(n) { var s = load(); s.roundCounter = n; save(s); }
+  function setAudioEnabled(v) { var s = load(); s.audioEnabled = v; save(s); }
+  function togglePlayPause() {
+    var s = load();
+    if (s.phase === 'running') pause();
+    else if (s.phase === 'paused') resume();
+    else if (s.phase === 'idle' || s.phase === 'changeover_expired') start();
+  }
+  function forceIdle() {
+    var s = load();
+    if (s.phase === 'idle') return;
+    s.phase = 'idle'; s.endTimestamp = null; s.restMs = null; s.blinkAcked = false; s.changeoverEnd = null;
+    save(s);
+  }
+
+  // zero-crossing detection -- only the control window persists transitions (spec §7.2.1/§7.2.2)
+  function tick() {
+    var s = load();
+    var now = Date.now();
+    var changed = false;
+    if (s.phase === 'running' && s.endTimestamp - now <= 0) {
+      s.phase = 'match_expired';
+      s.changeoverEnd = s.endTimestamp + s.changeoverMinutes * 60000;
+      s.blinkAcked = false;
+      changed = true;
+    }
+    if ((s.phase === 'match_expired' || s.phase === 'changeover') && s.changeoverEnd != null && s.changeoverEnd - now <= 0) {
+      s.phase = 'changeover_expired';
+      s.blinkAcked = false;
+      changed = true;
+    }
+    if (changed) save(s); else notify(s);
+  }
+
+  function startTicking() {
+    if (tickInterval) return;
+    tickInterval = setInterval(tick, 200);
+  }
+
+  return {
+    get: get, getPhase: getPhase, start: start, pause: pause, resume: resume, reset: reset,
+    adjust: adjust, ackBlink: ackBlink, setRoundCounter: setRoundCounter, setAudioEnabled: setAudioEnabled,
+    togglePlayPause: togglePlayPause, forceIdle: forceIdle, onChange: onChange, startTicking: startTicking,
+    defaultMinutes: defaultMinutes
+  };
+})();
+</script>
+
+<script id="mod-views-timer">
+App.Views = App.Views || {};
+App.Views.Timer = (function () {
+  'use strict';
+
+  function fmt(ms) { return App.Util.formatCountdown(Math.max(0, ms)); }
+
+  function phaseClass(s, now) {
+    if (s.phase === 'running') {
+      var rest = s.endTimestamp - now;
+      return rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
+    }
+    if (s.phase === 'match_expired' || s.phase === 'changeover_expired') return 'timer--expired';
+    if (s.phase === 'changeover') return 'timer--last-minute';
+    return 'timer--neutral';
+  }
+
+  // Survives repeated paint() calls -- the view repaints on every ~200ms tick (to keep the
+  // countdown live), which would otherwise wipe out the transient shift-preview result each time.
+  var lastShiftPreviewHtml = null;
+
+  function render() {
+    lastShiftPreviewHtml = null;
+    var root = document.createElement('div');
+    root.id = 'timer-view-root';
+    paint(root);
+    var unsubscribe = App.Timer.onChange(function () { paint(root); });
+    root._cleanup = unsubscribe;
+    App.Timer.startTicking();
+    return root;
+  }
+
+  function paint(root) {
+    var s = App.Timer.get();
+    var now = Date.now();
+    var cls = phaseClass(s, now);
+    var countdownText;
+    if (s.phase === 'idle') countdownText = App.Util.formatCountdown(s.minutes * 60000);
+    else if (s.phase === 'running') countdownText = fmt(s.endTimestamp - now);
+    else if (s.phase === 'paused') countdownText = fmt(s.restMs);
+    else if (s.phase === 'match_expired') countdownText = 'ZEIT';
+    else if (s.phase === 'changeover') countdownText = 'Wechsel: ' + fmt(s.changeoverEnd - now);
+    else if (s.phase === 'changeover_expired') countdownText = 'Runde starten';
+
+    var html = '<h1>Timer</h1>';
+    html += '<div class="panel ' + cls + '" style="text-align:center;padding:var(--space-6);margin-bottom:1rem">';
+    if (App.State.get() && App.State.get().plan) {
+      html += '<div style="font-size:20px;margin-bottom:8px">Runde ' + s.roundCounter + '</div>';
+    }
+    html += '<div style="font-size:96px;font-weight:800;font-variant-numeric:tabular-nums">' + countdownText + '</div>';
+    if ((s.phase === 'match_expired' || s.phase === 'changeover_expired') && !s.blinkAcked) {
+      html += '<button data-action="ack" class="primary" style="margin-top:16px;font-size:20px;padding:12px 24px">Bestätigen</button>';
+    }
+    html += '</div>';
+
+    if (s.phase === 'idle' || s.phase === 'changeover_expired') {
+      html += '<div class="panel" style="margin-bottom:1rem">';
+      html += '<label>Minuten <input type="number" id="timer-minutes" value="' + s.minutes + '" style="width:80px"></label> ';
+      [12, 15, 20].forEach(function (p) { html += '<button data-action="preset" data-min="' + p + '">' + p + ' Min</button> '; });
+      html += '<br><br><button class="primary" data-action="start" style="font-size:18px;padding:8px 20px">Start</button>';
+      html += '</div>';
+    } else {
+      html += '<div class="panel" style="margin-bottom:1rem">';
+      if (s.phase === 'running') html += '<button data-action="pause">Pause</button> ';
+      if (s.phase === 'paused') html += '<button data-action="resume">Fortsetzen</button> ';
+      html += '<button data-action="reset">Reset</button> ';
+      html += '<button data-action="minus">-1 Min</button> ';
+      html += '<button data-action="plus">+1 Min</button>';
+      if (s.isOverridden) html += '<div style="color:var(--warn);margin-top:8px">Abweichung vom Vorschlagswert -- der Spielplan wird dadurch NICHT verschoben.</div>';
+      html += '</div>';
+    }
+
+    html += '<div class="panel"><label>Rundenzähler manuell korrigieren: <input type="number" id="round-counter-input" value="' + s.roundCounter + '" style="width:80px"></label></div>';
+
+    var state = App.State.get();
+    if (state && state.plan && state.config.gruppen.length) {
+      html += '<div class="panel" style="margin-top:1rem"><h3>Verzugsmanagement</h3>';
+      html += '<label>Turnier verschieben um <input type="number" id="shift-minutes" value="10" style="width:60px"> Minuten</label> ';
+      html += '<button data-action="shift-preview">Vorschau</button>';
+      html += '<div id="shift-result" style="margin-top:12px">' + (lastShiftPreviewHtml || '') + '</div></div>';
+    }
+
+    root.innerHTML = html;
+
+    function renderShiftPreview(offsetMin) {
+      var fromRoundNrByGroup = {};
+      state.config.gruppen.forEach(function (g) { fromRoundNrByGroup[g.id] = Engine.getGroupStatus(state.plan, state.results, g.id).currentRound; });
+      var result = Engine.shiftSchedule(state.config, state.plan, offsetMin, fromRoundNrByGroup);
+      var out = '';
+      if (result.ok) {
+        out += '<div class="banner banner--warn">Verschiebung um ' + offsetMin + ' Min möglich, keine Runden entfallen.</div>';
+        out += '<button data-action="shift-apply" data-min="' + offsetMin + '" class="primary">Anwenden</button>';
+      } else {
+        out += '<div class="banner banner--danger">Verschiebung um ' + offsetMin + ' Min würde ' + result.conflicts.roundsDropped + ' Runde(n) entfallen lassen' + (result.conflicts.overrunsEnde ? ' (Turnierende überschritten)' : '') + '.</div>';
+        out += '<p>Alternative: Matchdauer auf ' + result.alternative.config.zeit.matchdauer_min + ' Min kürzen, um Runden zu erhalten.</p>';
+        out += '<button data-action="shift-apply" data-min="' + offsetMin + '">Trotzdem verschieben (Runden entfallen)</button> ';
+        out += '<button data-action="shorten-apply" data-matchdauer="' + result.alternative.config.zeit.matchdauer_min + '" class="primary">Matchdauer kürzen stattdessen</button>';
+      }
+      lastShiftPreviewHtml = out;
+      var shiftResultEl = root.querySelector('#shift-result');
+      if (shiftResultEl) shiftResultEl.innerHTML = out;
+    }
+
+    var minutesInput = root.querySelector('#timer-minutes');
+    root.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!btn) return;
+      var action = btn.dataset.action;
+      if (action === 'preset') { if (minutesInput) minutesInput.value = btn.dataset.min; App.Timer.start(parseInt(btn.dataset.min, 10)); }
+      else if (action === 'start') App.Timer.start(parseInt((minutesInput && minutesInput.value) || s.minutes, 10));
+      else if (action === 'pause') App.Timer.pause();
+      else if (action === 'resume') App.Timer.resume();
+      else if (action === 'reset') App.Timer.reset();
+      else if (action === 'minus') App.Timer.adjust(-1);
+      else if (action === 'plus') App.Timer.adjust(1);
+      else if (action === 'ack') App.Timer.ackBlink();
+      else if (action === 'shift-preview') {
+        var offsetMin = parseInt(root.querySelector('#shift-minutes').value, 10) || 0;
+        renderShiftPreview(offsetMin);
+      }
+      else if (action === 'shift-apply') {
+        var offMin = parseInt(btn.dataset.min, 10);
+        var fromRoundNrByGroup2 = {};
+        state.config.gruppen.forEach(function (g) { fromRoundNrByGroup2[g.id] = Engine.getGroupStatus(state.plan, state.results, g.id).currentRound; });
+        var applied = Engine.applyShift(state.config, state.plan, offMin, fromRoundNrByGroup2);
+        state.plan = applied;
+        state.planVersion = (state.planVersion || 1) + 1;
+        App.State.set(state);
+        alert('Turnier um ' + offMin + ' Minuten verschoben (Version ' + state.planVersion + ').');
+        App.Router.render();
+      }
+      else if (action === 'shorten-apply') {
+        var newMatchdauer = parseInt(btn.dataset.matchdauer, 10);
+        var fromRoundNrByGroup3 = {};
+        state.config.gruppen.forEach(function (g) { fromRoundNrByGroup3[g.id] = Engine.getGroupStatus(state.plan, state.results, g.id).currentRound; });
+        var shortResult = Engine.shortenMatches(state.config, state.plan, newMatchdauer, fromRoundNrByGroup3);
+        state.config = shortResult.config;
+        state.plan = shortResult.plan;
+        state.planVersion = (state.planVersion || 1) + 1;
+        App.State.set(state);
+        alert('Matchdauer auf ' + newMatchdauer + ' Min gekürzt (Version ' + state.planVersion + ').');
+        App.Router.render();
+      }
+    });
+    var rc = root.querySelector('#round-counter-input');
+    if (rc) rc.addEventListener('change', function () { App.Timer.setRoundCounter(parseInt(rc.value, 10) || 1); });
+  }
+
+  return { render: render };
+})();
+
+(function () {
+  document.addEventListener('keydown', function (e) {
+    if (location.hash !== '#/timer') return;
+    var tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'Space') { e.preventDefault(); App.Timer.togglePlayPause(); }
+  });
+})();
+</script>
+
+<script id="mod-views-entry">
+App.Views = App.Views || {};
+App.Views.Entry = (function () {
+  'use strict';
+
+  function currentRoundFor(state, gruppeId) {
+    return Engine.getGroupStatus(state.plan, state.results, gruppeId).currentRound;
+  }
+
+  function collectMatches(state) {
+    var out = [];
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      var roundNr = currentRoundFor(state, g.id);
+      var round = rounds.filter(function (r) { return r.rundenNr === roundNr; })[0];
+      if (!round) return;
+      round.matches.forEach(function (m) { out.push({ gruppe: g, round: round, match: m }); });
+    });
+    out.sort(function (a, b) { return a.gruppe.id.localeCompare(b.gruppe.id) || a.match.court - b.match.court; });
+    return out;
+  }
+
+  function render() {
+    var state = App.State.get();
+    var root = document.createElement('div');
+    if (!state || !state.plan || Object.keys(state.plan.groups).length === 0) {
+      root.innerHTML = '<h1>Ergebniseingabe</h1><p style="color:var(--text-dim)">Kein Plan vorhanden.</p>';
+      return root;
+    }
+    var entries = collectMatches(state);
+    var html = '<h1>Ergebniseingabe</h1>';
+    if (entries.length === 0) {
+      html += '<p style="color:var(--text-dim)">Alle Runden abgeschlossen.</p>';
+      root.innerHTML = html;
+      return root;
+    }
+    html += '<div class="panel">';
+    entries.forEach(function (entry) {
+      var res = state.results[entry.match.match_id];
+      var a = res && res.status === 'beendet' ? res.team1_punkte : '';
+      var b = res && res.status === 'beendet' ? res.team2_punkte : '';
+      html += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">';
+      html += '<span class="group-badge" style="--group-accent:' + entry.gruppe.accentColor + '">' + entry.gruppe.id + '</span>';
+      html += '<div style="width:70px;color:var(--text-dim)">Runde ' + entry.round.rundenNr + ', Court ' + entry.match.court + '</div>';
+      html += '<div style="flex:1">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team1)) + '</div>';
+      html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="a" value="' + a + '" style="width:70px">';
+      html += '<span>:</span>';
+      html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="b" value="' + b + '" style="width:70px">';
+      html += '<div style="flex:1;text-align:right">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team2)) + '</div>';
+      html += '</div>';
+    });
+    html += '<button class="primary" data-action="save">Speichern &amp; nächste Runde</button>';
+    html += '</div>';
+    root.innerHTML = html;
+
+    var inputs = App.Util.qsa('input[data-match]', root);
+    if (inputs.length) inputs[0].focus();
+    inputs.forEach(function (inp, i) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (i < inputs.length - 1) { inputs[i + 1].focus(); inputs[i + 1].select(); }
+        else { commit(); }
+      });
+    });
+    root.querySelector('[data-action="save"]').addEventListener('click', commit);
+
+    function commit() {
+      var byMatch = {};
+      inputs.forEach(function (inp) {
+        byMatch[inp.dataset.match] = byMatch[inp.dataset.match] || {};
+        byMatch[inp.dataset.match][inp.dataset.side] = inp.value;
+      });
+      var totals = Engine.getMatchTotalsStats(state.results);
+      var warnings = [];
+      Object.keys(byMatch).forEach(function (matchId) {
+        var a = parseInt(byMatch[matchId].a, 10), b = parseInt(byMatch[matchId].b, 10);
+        if (isNaN(a) || isNaN(b)) return;
+        var sum = a + b;
+        if (a > state.config.scoring.max_punkte_plausibilitaet || b > state.config.scoring.max_punkte_plausibilitaet) warnings.push(matchId + ': Wert über Plausibilitätsgrenze (' + state.config.scoring.max_punkte_plausibilitaet + ')');
+        if (sum === 0) warnings.push(matchId + ': 0:0 erfasst');
+        else if (totals.median != null && totals.median > 0 && (sum > totals.median * 2 || sum < totals.median / 2)) warnings.push(matchId + ': Summe (' + sum + ') weicht stark vom Median (' + totals.median + ') ab');
+      });
+      if (warnings.length && !confirm('Plausibilitätswarnungen:\n' + warnings.join('\n') + '\n\nTrotzdem speichern?')) return;
+      Object.keys(byMatch).forEach(function (matchId) {
+        var a = parseInt(byMatch[matchId].a, 10), b = parseInt(byMatch[matchId].b, 10);
+        if (isNaN(a) || isNaN(b)) return;
+        state.results[matchId] = { team1_punkte: a, team2_punkte: b, status: 'beendet', enteredAt: Date.now() };
+      });
+      App.State.set(state);
+      App.Router.render();
+    }
+    return root;
+  }
+
+  return { render: render };
+})();
+</script>
+
+<script id="mod-views-ranking">
+App.Views = App.Views || {};
+App.Views.Ranking = (function () {
+  'use strict';
+
+  function fmtNum(n, digits) { return n == null ? '–' : n.toFixed(digits == null ? 2 : digits); }
+
+  function toCsv(ranking) {
+    var header = ['Rang', 'Name', 'Punkte', 'Differenz', 'Siege', 'Niederlagen', 'Unentschieden', 'Runden', 'Punktequote', 'Siegquote', 'Entschieden durch'];
+    var lines = [header.join(';')];
+    ranking.rows.forEach(function (r) {
+      lines.push([r.rang, r.name, r.punkte_fuer, r.differenz, r.matches_won, r.matches_lost, r.matches_drawn, r.rounds_played,
+        r.punktequote == null ? '' : (r.punktequote * 100).toFixed(1) + '%', r.siegquote == null ? '' : (r.siegquote * 100).toFixed(1) + '%',
+        r.entschiedenDurch || ''].join(';'));
+    });
+    return '﻿' + lines.join('\r\n');
+  }
+
+  function renderTable(state, group) {
+    var pinned = state.runtime.rankingModePinned[group.id] || null;
+    var ranking = Engine.computeRanking(state.config, state.plan, state.results, group.id, pinned);
+    var html = '<div class="panel" style="margin-bottom:1rem">';
+    html += '<h2><span class="group-badge" style="--group-accent:' + group.accentColor + '">' + App.Util.escapeHtml(group.id) + '</span> ' + App.Util.escapeHtml(group.name) + '</h2>';
+    if (ranking.vorlaeufig) html += '<div class="banner banner--warn">Vorläufig -- es gibt noch offene Ergebnisse.</div>';
+    if (state.runtime.rankingModeSwitchNotice && state.runtime.rankingModeSwitchNotice[group.id]) {
+      html += '<div class="banner banner--warn">' + App.Util.escapeHtml(state.runtime.rankingModeSwitchNotice[group.id]) + '</div>';
+    }
+    html += '<div style="margin-bottom:8px">Wertungsmodus: <strong>' + (ranking.mode === 'quote' ? 'Punktequote' : 'Gesamtpunkte') + '</strong>';
+    if (ranking.modePinned) html += ' <span style="color:var(--warn)">(manuell gesetzt)</span>';
+    if (ranking.modeReason) html += '<br><span style="color:var(--text-dim)">' + ranking.modeReason + ' (Spanne: ' + ranking.spanne + ' Runden)</span>';
+    html += '</div>';
+    html += '<label>Modus fest vorgeben: <select data-action="pin-mode" data-gid="' + group.id + '">' +
+      '<option value=""' + (!pinned ? ' selected' : '') + '>Automatisch</option>' +
+      '<option value="punkte"' + (pinned === 'punkte' ? ' selected' : '') + '>Gesamtpunkte</option>' +
+      '<option value="quote"' + (pinned === 'quote' ? ' selected' : '') + '>Punktequote</option>' +
+      '</select></label>';
+    html += '<table style="margin-top:12px"><thead><tr><th>Rang</th><th>Name</th>' +
+      '<th' + (ranking.primaryCriterion === 'Gesamtpunkte' ? ' style="color:var(--accent)"' : '') + '>Punkte</th>' +
+      '<th>Differenz</th><th>S/N/U</th><th>Runden</th><th>Ø/Runde</th>' +
+      '<th' + (ranking.primaryCriterion === 'Punktequote' ? ' style="color:var(--accent)"' : '') + '>Punktequote</th>' +
+      '<th>Siegquote</th><th>Entschieden durch</th></tr></thead><tbody>';
+    ranking.rows.forEach(function (r) {
+      html += '<tr><td>' + r.rang + '</td><td>' + App.Util.escapeHtml(r.name) + '</td>' +
+        '<td>' + r.punkte_fuer + '</td><td>' + (r.differenz > 0 ? '+' : '') + r.differenz + '</td>' +
+        '<td>' + r.matches_won + '/' + r.matches_lost + '/' + r.matches_drawn + '</td>' +
+        '<td>' + r.rounds_played + '</td><td>' + fmtNum(r.avgPunkteProRunde, 1) + '</td>' +
+        '<td>' + (r.punktequote == null ? '–' : (r.punktequote * 100).toFixed(1) + '%') + '</td>' +
+        '<td>' + (r.siegquote == null ? '–' : (r.siegquote * 100).toFixed(1) + '%') + '</td>' +
+        '<td style="color:var(--text-dim)">' + (r.entschiedenDurch || '') + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    if (ranking.ausserWertung.length) {
+      html += '<h3 style="margin-top:16px">Ausser Wertung</h3><table><thead><tr><th>Name</th><th>Grund</th></tr></thead><tbody>';
+      ranking.ausserWertung.forEach(function (aw) {
+        var player = group.spieler.filter(function (p) { return p.id === aw.playerId; })[0];
+        html += '<tr><td>' + App.Util.escapeHtml(player ? player.name : aw.playerId) + '</td><td style="color:var(--text-dim)">' + aw.reason + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function render() {
+    var state = App.State.get();
+    var root = document.createElement('div');
+    if (!state || !state.plan || state.config.gruppen.length === 0) {
+      root.innerHTML = '<h1>Rangliste</h1><p style="color:var(--text-dim)">Kein Plan vorhanden.</p>';
+      return root;
+    }
+    var html = '<h1 class="no-print">Rangliste: ' + App.Util.escapeHtml(state.config.meta.name) + '</h1>';
+    html += '<div class="no-print" style="margin-bottom:1rem"><button data-action="print">Drucken</button></div>';
+    state.config.gruppen.forEach(function (g) { html += renderTable(state, g); });
+    if (state.config.crossGroupRanking && state.config.crossGroupRanking.enabled) {
+      html += '<p style="color:var(--text-dim)">Gruppenübergreifende Gesamtwertung ist nicht direkt vergleichbar (unterschiedliche Gruppengrössen/Rundenzahlen).</p>';
+    }
+    root.innerHTML = html;
+    root.addEventListener('click', function (e) { if (e.target.dataset.action === 'print') window.print(); });
+    root.addEventListener('change', function (e) {
+      if (e.target.dataset.action === 'pin-mode') {
+        state.runtime.rankingModePinned[e.target.dataset.gid] = e.target.value || null;
+        App.State.set(state);
+        App.Router.render();
+      }
+    });
+    return root;
+  }
+
+  return { render: render, toCsv: toCsv };
+})();
+</script>
+
+<script id="mod-views-search">
+App.Views = App.Views || {};
+App.Views.Search = (function () {
+  'use strict';
+
+  function buildIndex(state) {
+    var idx = [];
+    state.config.gruppen.forEach(function (g) {
+      g.spieler.forEach(function (p) {
+        idx.push({ id: p.id, name: p.name, groupId: g.id, groupName: g.name, accentColor: g.accentColor, folded: Engine.fold(p.name) });
+      });
+    });
+    return idx;
+  }
+
+  function searchPlayers(idx, inputRaw) {
+    var input = Engine.fold(inputRaw.trim());
+    if (input.length < 2) return { hits: [], mode: 'idle' };
+    var hits = idx.filter(function (p) { return p.folded.indexOf(input) !== -1; });
+    if (hits.length > 0) return { hits: hits, mode: 'substring' };
+    if (input.length >= 4) {
+      hits = idx.filter(function (p) {
+        if (Engine.levenshtein(p.folded, input) <= 1) return true;
+        return p.folded.split(' ').some(function (tok) { return Engine.levenshtein(tok, input) <= 1; });
+      });
+      return { hits: hits, mode: 'fuzzy' };
+    }
+    return { hits: [], mode: 'too-short-for-fuzzy' };
+  }
+
+  function currentRoundByGroup(state) {
+    var m = {};
+    state.config.gruppen.forEach(function (g) { m[g.id] = Engine.getGroupStatus(state.plan, state.results, g.id).currentRound; });
+    return m;
+  }
+
+  var STATUS_LABEL = { gespielt: 'Gespielt', gespielt_offen: 'Gespielt', laufend: 'Läuft', kuenftig: 'Künftig' };
+
+  function render() {
+    var state = App.State.get();
+    var root = document.createElement('div');
+    if (!state || !state.plan || state.config.gruppen.length === 0) {
+      root.innerHTML = '<h1>Spielersuche</h1><p style="color:var(--text-dim)">Kein Plan vorhanden.</p>';
+      return root;
+    }
+    var idx = buildIndex(state);
+    var selected = null;
+    var currentHits = [];
+    var highlightIdx = -1;
+
+    var html = '<h1>Spielersuche</h1>';
+    html += '<div class="panel"><input type="text" id="search-input" placeholder="Name eingeben (mind. 2 Zeichen)" style="width:100%;font-size:18px;padding:10px" autocomplete="off">';
+    html += '<div id="search-results" style="margin-top:8px"></div></div>';
+    html += '<div id="search-detail" style="margin-top:1rem"></div>';
+    root.innerHTML = html;
+
+    var input = root.querySelector('#search-input');
+    var resultsEl = root.querySelector('#search-results');
+    var detailEl = root.querySelector('#search-detail');
+
+    function renderResults() {
+      var q = searchPlayers(idx, input.value);
+      currentHits = q.hits;
+      highlightIdx = currentHits.length ? 0 : -1;
+      if (input.value.trim().length < 2) { resultsEl.innerHTML = ''; return; }
+      if (currentHits.length === 0) {
+        resultsEl.innerHTML = '<p style="color:var(--text-dim)">Keine Treffer -- Person evtl. nicht in einer Gruppe erfasst.</p>';
+        return;
+      }
+      var byName = {};
+      currentHits.forEach(function (h) { (byName[Engine.fold(h.name)] = byName[Engine.fold(h.name)] || []).push(h); });
+      resultsEl.innerHTML = currentHits.map(function (h, i) {
+        var dup = byName[Engine.fold(h.name)].length > 1;
+        return '<div class="search-hit" data-idx="' + i + '" style="padding:8px;border-radius:6px;cursor:pointer;' + (i === highlightIdx ? 'background:var(--bg-panel-2)' : '') + '">' +
+          '<span class="group-badge" style="--group-accent:' + h.accentColor + '">' + h.groupId + '</span> ' +
+          App.Util.escapeHtml(h.name) + (dup ? ' <span style="color:var(--text-dim)">(' + App.Util.escapeHtml(h.groupName) + ')</span>' : '') +
+          '</div>';
+      }).join('');
+      App.Util.qsa('.search-hit', resultsEl).forEach(function (el) {
+        el.addEventListener('click', function () { selectPlayer(currentHits[parseInt(el.dataset.idx, 10)]); });
+      });
+    }
+
+    function updateHighlight() {
+      App.Util.qsa('.search-hit', resultsEl).forEach(function (el, i) {
+        el.style.background = i === highlightIdx ? 'var(--bg-panel-2)' : '';
+      });
+    }
+
+    function selectPlayer(hit) { selected = hit; renderDetail(); }
+
+    function name(id) { return App.Views.Master.playerName(state.config, id); }
+
+    function renderDetail() {
+      if (!selected) { detailEl.innerHTML = ''; return; }
+      var cr = currentRoundByGroup(state);
+      var schedule = Engine.getPlayerSchedule(state.config, state.plan, state.results, selected.id, cr);
+      var groupCurrentRound = cr[selected.groupId];
+      var currentEntry = schedule.filter(function (e) { return e.gruppeId === selected.groupId && e.roundNr === groupCurrentRound; })[0];
+      var isPausingNow = currentEntry && currentEntry.status === 'freilos';
+      var laufend = schedule.filter(function (e) { return e.status === 'laufend'; })[0];
+      var future = schedule.filter(function (e) { return e.status === 'kuenftig'; })[0];
+
+      var header;
+      if (laufend) {
+        header = 'Spielt gerade: Runde ' + laufend.roundNr + ', Court ' + laufend.court + ' -- mit ' + name(laufend.partner) + ' gegen ' + laufend.gegner.map(name).join(' und ');
+      } else if (future) {
+        var distance = future.roundNr - groupCurrentRound;
+        var distText = distance <= 0 ? 'als Nächstes' : ('in ' + distance + ' Runden');
+        header = (isPausingNow ? 'Pause -- als Nächstes: ' : 'Als Nächstes: ') + 'Runde ' + future.roundNr + ', Court ' + future.court + ', ca. ' + Engine.toHHMM(future.plannedStart) + ' (' + distText + ') -- mit ' + name(future.partner) + ' gegen ' + future.gegner.map(name).join(' und ');
+      } else {
+        var player = state.config.gruppen.filter(function (g) { return g.id === selected.groupId; })[0].spieler.filter(function (p) { return p.id === selected.id; })[0];
+        header = 'Keine weiteren Spiele geplant' + (player.bis != null ? ' (verfügbar bis ' + Engine.toHHMM(player.bis) + ')' : '');
+      }
+
+      var html2 = '<div class="panel">';
+      html2 += '<h2><span class="group-badge" style="--group-accent:' + selected.accentColor + '">' + selected.groupId + '</span> ' + App.Util.escapeHtml(selected.name) + '</h2>';
+      html2 += '<p style="font-size:18px">' + header + '</p>';
+      html2 += '<table><tbody>';
+      schedule.forEach(function (e) {
+        var style = '';
+        var text;
+        if (e.status === 'freilos') { text = 'Runde ' + e.roundNr + ' -- Pause'; style = 'color:var(--text-dim)'; }
+        else if (e.status === 'ausserhalb') { text = 'Runde ' + e.roundNr + ' -- nicht anwesend'; style = 'color:var(--text-dim)'; }
+        else {
+          var partnerName = name(e.partner);
+          var gegnerNames = e.gegner.map(name).join(' &amp; ');
+          var scoreText = e.status === 'gespielt' ? (e.ergebnis.a + ':' + e.ergebnis.b) : (e.status === 'gespielt_offen' ? 'offen' : ('ca. ' + Engine.toHHMM(e.plannedStart)));
+          text = 'Runde ' + e.roundNr + ' (' + STATUS_LABEL[e.status] + '), Court ' + e.court + ': ' + partnerName + ' vs ' + gegnerNames + ' -- ' + scoreText;
+          if (e.status === 'gespielt' || e.status === 'gespielt_offen') style = 'color:var(--text-dim)';
+          if (e.status === 'laufend') style = 'background:var(--bg-panel-2);font-weight:600';
+          var changeFlag = e.status === 'kuenftig' && state.runtime.changeFlags[selected.id + ':' + e.roundNr];
+          if (changeFlag) text += ' <span style="color:var(--warn)">(geändert in ' + changeFlag + ')</span>';
+        }
+        html2 += '<tr style="' + style + '"><td style="padding:6px 8px">' + text + '</td></tr>';
+      });
+      html2 += '</tbody></table>';
+
+      var gespielt = schedule.filter(function (e) { return e.status === 'gespielt'; });
+      var punkte = gespielt.reduce(function (sum, e) { return sum + (e.ergebnis ? e.ergebnis.a : 0); }, 0);
+      html2 += '<p style="margin-top:12px;color:var(--text-dim)">Bisher: ' + gespielt.length + ' Runden gespielt, ' + punkte + ' Punkte</p>';
+      html2 += '</div>';
+      detailEl.innerHTML = html2;
+    }
+
+    input.addEventListener('input', renderResults);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (highlightIdx < currentHits.length - 1) highlightIdx++; updateHighlight(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (highlightIdx > 0) highlightIdx--; updateHighlight(); }
+      else if (e.key === 'Enter') { if (currentHits[highlightIdx]) selectPlayer(currentHits[highlightIdx]); }
+      else if (e.key === 'Escape') { input.value = ''; resultsEl.innerHTML = ''; }
+    });
+    setTimeout(function () { input.focus(); }, 0);
+    return root;
+  }
+
+  return { render: render };
+})();
+</script>
+
+<script id="mod-views-courtboard">
+App.Views = App.Views || {};
+App.Views.CourtBoard = (function () {
+  'use strict';
+
+  function render() {
+    var state = App.State.get();
+    var root = document.createElement('div');
+    if (!state || !state.plan || state.config.courts.length === 0) {
+      root.innerHTML = '<h1>Court-Aushang</h1><p style="color:var(--text-dim)">Kein Plan vorhanden.</p>';
+      return root;
+    }
+    var html = '<h1 class="no-print">Court-Aushang: ' + App.Util.escapeHtml(state.config.meta.name) + '</h1>';
+    html += '<div class="no-print" style="margin-bottom:1rem"><button data-action="print">Drucken</button></div>';
+
+    state.config.courts.forEach(function (court) {
+      var entries = [];
+      state.config.gruppen.forEach(function (g) {
+        (state.plan.groups[g.id] || { rounds: [] }).rounds.forEach(function (round) {
+          round.matches.filter(function (m) { return m.court === court; }).forEach(function (m) {
+            entries.push({ gruppe: g, round: round, match: m });
+          });
+        });
+      });
+      entries.sort(function (a, b) { return a.match.start - b.match.start; });
+
+      html += '<div class="court-page panel" style="margin-bottom:1rem">';
+      html += '<h2>Court ' + court + '</h2>';
+      if (entries.length === 0) {
+        html += '<p style="color:var(--text-dim)">Keine Runden auf diesem Court.</p>';
+      } else {
+        html += '<table><thead><tr><th>Zeit</th><th>Gruppe</th><th>Runde</th><th>Team 1</th><th></th><th>Team 2</th><th>Ergebnis</th></tr></thead><tbody>';
+        entries.forEach(function (e) {
+          var res = state.results[e.match.match_id];
+          var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '';
+          html += '<tr><td>' + Engine.toHHMM(e.match.start) + '</td>' +
+            '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
+            '<td>' + e.round.rundenNr + '</td>' +
+            '<td>' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, e.match.team1)) + '</td>' +
+            '<td style="color:var(--text-dim)">vs</td>' +
+            '<td>' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, e.match.team2)) + '</td>' +
+            '<td>' + status + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      }
+      html += '</div>';
+    });
+
+    root.innerHTML = html;
+    root.addEventListener('click', function (e) { if (e.target.dataset.action === 'print') window.print(); });
+    return root;
+  }
+
+  return { render: render };
+})();
+</script>
+
+<script id="mod-router">
+App.Router = (function () {
+  'use strict';
+
+  var TABS = [
+    ['start', 'Turniere'], ['setup', 'Setup'], ['master', 'Master-Übersicht'],
+    ['entry', 'Ergebnisse'], ['timer', 'Timer'], ['search', 'Spielersuche'],
+    ['court-board', 'Court-Aushang'], ['ranking', 'Rangliste']
+  ];
+
+  function routes() {
+    return {
+      'start': function () { return App.Views.Start.render(); },
+      'setup': function () { return App.Views.Setup.render(); },
+      'master': function () { return App.Views.Master ? App.Views.Master.render() : placeholder('Master-Übersicht'); },
+      'entry': function () { return App.Views.Entry ? App.Views.Entry.render() : placeholder('Ergebniseingabe'); },
+      'timer': function () { return App.Views.Timer ? App.Views.Timer.render() : placeholder('Timer'); },
+      'search': function () { return App.Views.Search ? App.Views.Search.render() : placeholder('Spielersuche'); },
+      'court-board': function () { return App.Views.CourtBoard ? App.Views.CourtBoard.render() : placeholder('Court-Aushang'); },
+      'ranking': function () { return App.Views.Ranking ? App.Views.Ranking.render() : placeholder('Rangliste'); }
+    };
+  }
+
+  function placeholder(name) {
+    var p = document.createElement('p');
+    p.style.color = 'var(--text-dim)';
+    p.textContent = name + ' -- noch nicht implementiert.';
+    return p;
+  }
+
+  function currentRoute() {
+    var hash = location.hash.replace(/^#\//, '') || 'start';
+    return hash.split('?')[0];
+  }
+
+  function renderNav(active) {
+    var nav = document.createElement('nav');
+    nav.className = 'tabs no-print';
+    TABS.forEach(function (t) {
+      var a = document.createElement('a');
+      a.href = '#/' + t[0]; a.textContent = t[1];
+      if (t[0] === active) a.className = 'active';
+      nav.appendChild(a);
+    });
+    var spacer = document.createElement('div'); spacer.style.flex = '1'; nav.appendChild(spacer);
+    var badge = document.createElement('span');
+    badge.style.cssText = 'align-self:center;font-size:12px;padding:4px 8px;border-radius:999px;';
+    var connected = window.App.Sync && App.Sync.isDisplayConnected();
+    badge.style.background = connected ? '#123a26' : '#3a1420';
+    badge.style.color = connected ? 'var(--ok)' : 'var(--text-dim)';
+    badge.textContent = connected ? 'Anzeige verbunden' : 'Anzeige getrennt';
+    nav.appendChild(badge);
+    var openBtn = document.createElement('button');
+    openBtn.textContent = 'Anzeige öffnen';
+    openBtn.style.marginLeft = '8px';
+    openBtn.addEventListener('click', function () { App.Sync.openDisplay(); });
+    nav.appendChild(openBtn);
+
+    var pinSelect = document.createElement('select');
+    pinSelect.style.marginLeft = '8px';
+    pinSelect.innerHTML = '<option value="">Auto-Rotation</option><option value="current">Aktuelle Runde</option><option value="next">Nächste Runde</option><option value="ranking">Rangliste</option>';
+    pinSelect.addEventListener('change', function () {
+      App.Sync.broadcastKiosk({ pinned: pinSelect.value || null, panels: { current: true, next: true, ranking: true }, rotationMs: 8000 });
+    });
+    nav.appendChild(pinSelect);
+    return nav;
+  }
+
+  function render() {
+    var root = document.getElementById('app-root');
+    var route = currentRoute();
+    var handler = routes()[route] || routes()['start'];
+    root.innerHTML = '';
+    root.appendChild(renderNav(route));
+    var view = handler();
+    if (view) root.appendChild(view);
+  }
+
+  function start() {
+    window.addEventListener('hashchange', render);
+    App.State.loadActive();
+    render();
+  }
+
+  return { start: start, render: render };
+})();
+</script>
+
+<script id="mod-main">
+(function () {
+  'use strict';
+
+  function isDisplayView() {
+    return new URLSearchParams(location.search).get('view') === 'display';
+  }
+
+  function checkFileProtocol() {
+    if (location.protocol !== 'file:') return true;
+    var testKey = '__americano_write_test__';
+    var writable = true;
+    try { localStorage.setItem(testKey, '1'); localStorage.removeItem(testKey); } catch (e) { writable = false; }
+    var el = document.createElement('div');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#3a1420;color:#fff;display:flex;align-items:center;justify-content:center;padding:2rem;text-align:center;font-size:20px;';
+    el.innerHTML = '<div><strong>Diese App läuft über file:// und wird NICHT unterstützt.</strong><br>' +
+      (writable ? 'localStorage scheint hier zwar beschreibbar, ist aber je nach Browser unzuverlässig getrennt.' : 'localStorage ist in diesem Kontext NICHT beschreibbar -- alle Daten gingen verloren.') +
+      '<br><br>Bitte über https:// (Cloudflare Pages) oder einen lokalen Server (<code>python -m http.server</code>) öffnen.</div>';
+    document.body.appendChild(el);
+    return false;
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('./sw.js').catch(function (e) { console.warn('SW registration failed', e); });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var displayMode = isDisplayView();
+    document.body.dataset.view = displayMode ? 'display' : 'control';
+    checkFileProtocol();
+    registerServiceWorker();
+    if (displayMode) {
+      if (window.App && App.Views && App.Views.Display && App.Views.Display.start) {
+        App.Views.Display.start();
+      } else {
+        document.getElementById('app-root').innerHTML = '<p style="color:var(--text-dim)">Anzeige-Ansicht noch nicht implementiert.</p>';
+      }
+    } else if (window.App && App.Router && App.Router.start) {
+      App.Router.start();
+    } else {
+      document.getElementById('app-root').innerHTML = '<p style="padding:2rem;color:var(--text-dim)">Router noch nicht geladen.</p>';
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
