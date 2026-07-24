@@ -4,18 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280">
 <title>Americano Turnier-App</title>
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="alternate icon" type="image/png" href="assets/logo.png">
 <style id="tokens">
   :root {
-    --bg: #0f1115;
-    --bg-panel: #171a21;
-    --bg-panel-2: #1f232c;
-    --border: #2a2f3a;
-    --text: #f2f4f8;
-    --text-dim: #9aa3b2;
-    --accent: #4f8cff;
-    --ok: #3ddc84;
-    --warn: #ffb020;
-    --danger: #ff5566;
+    /* Padel Club Freiburg CI */
+    --bg: #ffffff;
+    --bg-panel: #f2f2f2;
+    --bg-panel-2: #ffffff;
+    --border: #d6d1db;
+    --text: #1f1f1f;
+    --text-dim: #656565;
+    --accent: #cea8f0;
+    --cta: #c8f000;
+    --cta-text: #1f1f1f;
+    --secondary: #0f4c5c;
+    --secondary-text: #ffffff;
+    --ok: #1e8e4f;
+    --warn: #b36b00;
+    --danger: #c4293d;
     --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
     --space-5: 24px; --space-6: 32px; --space-7: 48px;
     --font-base: 15px;
@@ -24,10 +31,10 @@
     --font-display-round: 28px;
     --font-display-countdown: 128px;
     --radius: 10px;
-    --timer-neutral: #1f232c;
-    --timer-last-minute: #7a2a00;
-    --timer-final-seconds: #a30000;
-    --timer-expired: #c60030;
+    --timer-neutral: #f2f2f2;
+    --timer-last-minute: #f2a900;
+    --timer-final-seconds: #e2422f;
+    --timer-expired: #c4293d;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -43,14 +50,19 @@
     padding: var(--space-2) var(--space-4); cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d11; font-weight: 600; }
+  button.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-text); font-weight: 600; }
+  button.primary:hover { filter: brightness(0.94); border-color: var(--cta); }
+  button.secondary { background: var(--secondary); border-color: var(--secondary); color: var(--secondary-text); font-weight: 600; }
+  button.secondary:hover { filter: brightness(1.15); border-color: var(--secondary); }
   button:disabled { opacity: .5; cursor: default; }
   input, select, textarea {
     font: inherit; color: var(--text); background: var(--bg-panel-2);
     border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3);
   }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+  th { color: var(--text-dim); font-weight: 600; }
   .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); }
   .group-badge {
     display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 12px;
@@ -59,18 +71,27 @@
   .banner {
     padding: var(--space-3) var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);
   }
-  .banner--danger { background: #3a1420; border: 1px solid var(--danger); }
-  .banner--warn { background: #3a2c10; border: 1px solid var(--warn); }
+  .banner--danger { background: #fdebee; border: 1px solid var(--danger); color: #7a1626; }
+  .banner--warn { background: #fff4e0; border: 1px solid var(--warn); color: #7a4b00; }
   .no-print { }
 </style>
 <style id="control-view">
+  #brand-bar { display: none; }
+  body[data-view="control"] #brand-bar {
+    display: flex; align-items: center; gap: var(--space-3);
+    max-width: 1400px; margin: 0 auto; padding: var(--space-4) var(--space-5) 0;
+  }
+  #brand-bar img { height: 40px; width: auto; display: block; }
+  #brand-bar .brand-title { font-size: 18px; font-weight: 700; color: var(--text); }
+  #brand-bar .brand-sub { font-size: 13px; color: var(--text-dim); }
   body[data-view="control"] #app-root { max-width: 1400px; margin: 0 auto; padding: var(--space-5); }
-  body[data-view="control"] nav.tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); flex-wrap: wrap; }
+  body[data-view="control"] nav.tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); flex-wrap: wrap; align-items: center; }
   body[data-view="control"] nav.tabs a {
     color: var(--text-dim); text-decoration: none; padding: var(--space-2) var(--space-4);
     border-radius: var(--radius); border: 1px solid transparent;
   }
-  body[data-view="control"] nav.tabs a.active { color: var(--text); border-color: var(--border); background: var(--bg-panel); }
+  body[data-view="control"] nav.tabs a:hover { border-color: var(--border); background: var(--bg-panel); }
+  body[data-view="control"] nav.tabs a.active { color: var(--text); border-color: var(--accent); background: var(--accent); }
 </style>
 <style id="display-view">
   body[data-view="display"] { overflow: hidden; height: 100vh; }
@@ -86,18 +107,27 @@
   .court-tile .team { font-size: var(--font-display-name); font-weight: 700; }
   .court-tile .vs { color: var(--text-dim); font-size: 20px; }
   .bye-list { font-size: 20px; color: var(--text-dim); }
+  #display-logo-corner { display: none; }
+  body[data-view="display"] #display-logo-corner {
+    display: block; position: fixed; bottom: var(--space-4); right: var(--space-4); z-index: 5; opacity: .9;
+  }
+  #display-logo-corner img { height: 48px; width: auto; display: block; }
 </style>
 <style id="timer-stages">
   .timer--neutral { background: var(--timer-neutral); }
   .timer--last-minute { background: var(--timer-last-minute); }
   .timer--final-seconds { background: var(--timer-final-seconds); animation: timer-pulse 1s ease-in-out infinite; }
   .timer--expired { background: var(--timer-expired); animation: timer-blink .6s steps(1) infinite; }
+  .timer--last-minute, .timer--final-seconds, .timer--expired { color: #fff; }
+  .timer--last-minute .display-round-label, .timer--final-seconds .display-round-label, .timer--expired .display-round-label { color: rgba(255,255,255,.85); }
   @keyframes timer-pulse { 0%,100% { opacity: 1; } 50% { opacity: .75; } }
   @keyframes timer-blink { 0%,49% { opacity: 1; } 50%,100% { opacity: .3; } }
 </style>
 <style id="print">
   @media print {
-    .no-print, nav.tabs, .toolbar, .kiosk-controls { display: none !important; }
+    .no-print, nav.tabs, .toolbar, .kiosk-controls, #display-logo-corner { display: none !important; }
+    #brand-bar { display: flex !important; padding: 0 0 var(--space-3) 0; margin-bottom: var(--space-3); border-bottom: 1px solid #ccc; }
+    #brand-bar img { height: 32px; }
     @page { size: A4; margin: 12mm; }
     body { background: #fff; color: #000; }
     .panel { border: none; }
@@ -109,6 +139,12 @@
 </style>
 </head>
 <body data-view="control">
+<header id="brand-bar">
+  <img src="assets/logo.svg" alt="Padel Club Freiburg" onerror="this.onerror=null;this.src='assets/logo.png';">
+  <span class="brand-title">Americano Turnier-App</span>
+  <span class="brand-sub">Padel Club Freiburg</span>
+</header>
+<div id="display-logo-corner"><img src="assets/logo.svg" alt="Padel Club Freiburg" onerror="this.onerror=null;this.src='assets/logo.png';"></div>
 <div id="app-root"><p style="padding:2rem;color:var(--text-dim)">Lade Americano Turnier-App…</p></div>
 
 <script id="engine">
@@ -3409,11 +3445,12 @@ App.Router = (function () {
     var badge = document.createElement('span');
     badge.style.cssText = 'align-self:center;font-size:12px;padding:4px 8px;border-radius:999px;';
     var connected = window.App.Sync && App.Sync.isDisplayConnected();
-    badge.style.background = connected ? '#123a26' : '#3a1420';
-    badge.style.color = connected ? 'var(--ok)' : 'var(--text-dim)';
+    badge.style.background = connected ? '#e4f6ea' : '#fff4e0';
+    badge.style.color = connected ? 'var(--ok)' : 'var(--warn)';
     badge.textContent = connected ? 'Anzeige verbunden' : 'Anzeige getrennt';
     nav.appendChild(badge);
     var openBtn = document.createElement('button');
+    openBtn.className = 'secondary';
     openBtn.textContent = 'Anzeige öffnen';
     openBtn.style.marginLeft = '8px';
     openBtn.addEventListener('click', function () { App.Sync.openDisplay(); });
