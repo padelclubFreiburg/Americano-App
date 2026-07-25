@@ -36,8 +36,8 @@ Kurzüberblick der `index.html`-Struktur:
 - `<script id="mod-store">` — `localStorage`-Persistenz, Mehrturnier-Verwaltung, Export/Import.
 - `<script id="mod-state">` — aktiver Turnierzustand + Pub/Sub.
 - `<script id="mod-sync">` — `window.open`/`postMessage`-Protokoll zwischen Steuer- und Anzeige-Fenster (BroadcastChannel als Beschleuniger).
-- `<script id="mod-timer">` — eigenständige, zeitstempelbasierte Timer-Zustandsmaschine.
-- `<script id="mod-views-*">` — die einzelnen Bildschirme (Turniere, Setup, Master-Übersicht, Anzeige, Timer, Ergebniseingabe, Rangliste, Spielersuche, Court-Aushang).
+- `<script id="mod-timer">` — isolierter, zeitstempelbasierter Countdown (idle/running), ohne Verknüpfung zu Runden- oder Wechselzeit-Logik.
+- `<script id="mod-views-*">` — die einzelnen Bildschirme (Turniere, Setup, Master-Übersicht, Anzeige, Timer, Ergebniseingabe, Rangliste, Spielersuche).
 
 ## Tests
 

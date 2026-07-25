@@ -62,6 +62,7 @@
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+  thead th { position: sticky; top: 0; background: var(--bg-panel); z-index: 1; }
   th { color: var(--text-dim); font-weight: 600; }
   .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); }
   .group-badge {
@@ -117,11 +118,10 @@
   .timer--neutral { background: var(--timer-neutral); }
   .timer--last-minute { background: var(--timer-last-minute); }
   .timer--final-seconds { background: var(--timer-final-seconds); animation: timer-pulse 1s ease-in-out infinite; }
-  .timer--expired { background: var(--timer-expired); animation: timer-blink .6s steps(1) infinite; }
+  .timer--expired { background: var(--timer-expired); animation: timer-pulse 1.2s ease-in-out infinite; }
   .timer--last-minute, .timer--final-seconds, .timer--expired { color: #fff; }
   .timer--last-minute .display-round-label, .timer--final-seconds .display-round-label, .timer--expired .display-round-label { color: rgba(255,255,255,.85); }
   @keyframes timer-pulse { 0%,100% { opacity: 1; } 50% { opacity: .75; } }
-  @keyframes timer-blink { 0%,49% { opacity: 1; } 50%,100% { opacity: .3; } }
 </style>
 <style id="print">
   @media print {
@@ -131,8 +131,6 @@
     @page { size: A4; margin: 12mm; }
     body { background: #fff; color: #000; }
     .panel { border: none; }
-    .court-page { break-after: page; page-break-after: always; }
-    .court-page:last-child { break-after: auto; }
     .round-block { break-inside: avoid; }
     .group-badge, .accent { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
@@ -1676,9 +1674,25 @@ App.Util = (function () {
   function qs(sel, root) { return (root || document).querySelector(sel); }
   function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  // Shared by every result-entry surface (Ergebnisse, Master-Übersicht) so a corrected result
+  // always keeps its prior value + timestamp in .history -- no separate "who" field, since the
+  // app has no user accounts. No-op if the value didn't actually change.
+  function setResult(results, matchId, team1_punkte, team2_punkte) {
+    var existing = results[matchId];
+    if (existing && existing.status === 'beendet' && existing.team1_punkte === team1_punkte && existing.team2_punkte === team2_punkte) return;
+    var history = (existing && existing.history) ? existing.history.slice() : [];
+    if (existing && existing.status === 'beendet') {
+      history.push({ team1_punkte: existing.team1_punkte, team2_punkte: existing.team2_punkte, changedAt: existing.enteredAt });
+    }
+    var entry = { team1_punkte: team1_punkte, team2_punkte: team2_punkte, status: 'beendet', enteredAt: Date.now() };
+    if (history.length) entry.history = history;
+    results[matchId] = entry;
+  }
+
   return {
     uid: uid, formatClock: formatClock, formatCountdown: formatCountdown, deepClone: deepClone,
-    downloadBlob: downloadBlob, escapeHtml: escapeHtml, debounce: debounce, qs: qs, qsa: qsa
+    downloadBlob: downloadBlob, escapeHtml: escapeHtml, debounce: debounce, qs: qs, qsa: qsa,
+    setResult: setResult
   };
 })();
 </script>
@@ -2316,6 +2330,21 @@ App.Views.Master = (function () {
 
   function teamNames(config, team) { return team.map(function (id) { return playerName(config, id); }).join(' / '); }
 
+  // Shared by every Master-Übersicht view mode (Nach Gruppe/Court/Zeit) so a corrected result
+  // always shows the same clickable status + a small history hint when it's been changed.
+  function statusCell(state, matchId) {
+    var res = state.results[matchId];
+    var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '<span style="color:var(--warn)">offen</span>';
+    var edited = '';
+    if (res && res.history && res.history.length) {
+      var title = res.history.map(function (h) {
+        return 'vorher ' + h.team1_punkte + ':' + h.team2_punkte + ' (bis ' + new Date(h.changedAt).toLocaleString('de-CH') + ')';
+      }).join('\n');
+      edited = ' <span title="' + App.Util.escapeHtml(title) + '" style="color:var(--text-dim);cursor:help">✎</span>';
+    }
+    return '<a href="#" class="no-print" data-action="edit-result" data-match="' + matchId + '" style="color:inherit;text-decoration:underline dotted">' + status + '</a>' + edited;
+  }
+
   function renderGroupTable(state, group) {
     var config = state.config;
     var rounds = (state.plan.groups[group.id] || { rounds: [] }).rounds;
@@ -2333,13 +2362,11 @@ App.Views.Master = (function () {
       html += '<td rowspan="' + rowspan + '">ca. ' + Engine.toHHMM(round.start) + '</td>';
       round.matches.forEach(function (m, i) {
         if (i > 0) html += '</tr><tr class="round-block">';
-        var res = state.results[m.match_id];
-        var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '<span style="color:var(--warn)">offen</span>';
         html += '<td>' + m.court + '</td>';
         html += '<td>' + App.Util.escapeHtml(teamNames(config, m.team1)) + '</td>';
         html += '<td style="color:var(--text-dim)">vs</td>';
         html += '<td>' + App.Util.escapeHtml(teamNames(config, m.team2)) + '</td>';
-        html += '<td><a href="#" class="no-print" data-action="edit-result" data-match="' + m.match_id + '" style="color:inherit;text-decoration:underline dotted">' + status + '</a></td>';
+        html += '<td>' + statusCell(state, m.match_id) + '</td>';
       });
       html += '</tr>';
       if (round.freilos.length) {
@@ -2389,11 +2416,9 @@ App.Views.Master = (function () {
       courts.forEach(function (c) {
         var entry = row.cells[c];
         if (!entry) { html += '<td style="color:var(--text-dim)">–</td>'; return; }
-        var res = state.results[entry.match.match_id];
-        var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '<span style="color:var(--warn)">offen</span>';
         html += '<td><span class="group-badge" style="--group-accent:' + entry.gruppe.accentColor + '">' + entry.gruppe.id + '</span><br>' +
           App.Util.escapeHtml(teamNames(state.config, entry.match.team1)) + ' <span style="color:var(--text-dim)">vs</span> ' + App.Util.escapeHtml(teamNames(state.config, entry.match.team2)) +
-          '<br><a href="#" class="no-print" data-action="edit-result" data-match="' + entry.match.match_id + '" style="color:inherit;text-decoration:underline dotted">' + status + '</a></td>';
+          '<br>' + statusCell(state, entry.match.match_id) + '</td>';
       });
       if (row.freilos.length) {
         html += '<td style="color:var(--text-dim)">' + row.freilos.map(function (f) {
@@ -2403,6 +2428,42 @@ App.Views.Master = (function () {
         html += '<td></td>';
       }
       html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  // Flat chronological timeline across all groups/courts, matches only (no Pause/Freilos rows --
+  // those aren't relevant to "who's playing when", per the request this view was built for).
+  function buildTimeRows(state) {
+    var out = [];
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      rounds.forEach(function (round) {
+        round.matches.forEach(function (m) { out.push({ start: m.start, court: m.court, gruppe: g, rundenNr: round.rundenNr, match: m }); });
+      });
+    });
+    out.sort(function (a, b) { return a.start - b.start || a.court - b.court; });
+    return out;
+  }
+
+  function renderTimeList(state) {
+    var rows = buildTimeRows(state);
+    var html = '<div class="panel" style="margin-bottom:1rem">';
+    if (rows.length === 0) {
+      html += '<p style="color:var(--text-dim)">Noch kein Plan generiert.</p></div>';
+      return html;
+    }
+    html += '<table><thead><tr><th>Zeit</th><th>Runde</th><th>Court</th><th>Gruppe</th><th>Team 1</th><th></th><th>Team 2</th><th>Status</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      html += '<tr><td>ca. ' + Engine.toHHMM(row.start) + '</td>' +
+        '<td>' + row.rundenNr + '</td>' +
+        '<td>' + row.court + '</td>' +
+        '<td><span class="group-badge" style="--group-accent:' + row.gruppe.accentColor + '">' + row.gruppe.id + '</span></td>' +
+        '<td>' + App.Util.escapeHtml(teamNames(state.config, row.match.team1)) + '</td>' +
+        '<td style="color:var(--text-dim)">vs</td>' +
+        '<td>' + App.Util.escapeHtml(teamNames(state.config, row.match.team2)) + '</td>' +
+        '<td>' + statusCell(state, row.match.match_id) + '</td></tr>';
     });
     html += '</tbody></table></div>';
     return html;
@@ -2418,11 +2479,14 @@ App.Views.Master = (function () {
       '<span style="margin-left:16px;display:inline-flex;gap:4px">' +
       '<button data-action="view-group"' + (viewMode === 'group' ? ' style="background:var(--accent);border-color:var(--accent)"' : '') + '>Nach Gruppe</button>' +
       '<button data-action="view-court"' + (viewMode === 'court' ? ' style="background:var(--accent);border-color:var(--accent)"' : '') + '>Nach Court</button>' +
+      '<button data-action="view-time"' + (viewMode === 'time' ? ' style="background:var(--accent);border-color:var(--accent)"' : '') + '>Nach Zeit</button>' +
       '</span></div>';
     if (!state.plan || Object.keys(state.plan.groups).length === 0 || state.config.gruppen.length === 0) {
       html += '<p style="color:var(--text-dim)">Noch kein Plan generiert. Bitte zuerst im Setup generieren.</p>';
     } else if (viewMode === 'court') {
       html += renderCourtGrid(state);
+    } else if (viewMode === 'time') {
+      html += renderTimeList(state);
     } else {
       state.config.gruppen.forEach(function (g) { html += renderGroupTable(state, g); });
     }
@@ -2431,6 +2495,7 @@ App.Views.Master = (function () {
       if (e.target.dataset.action === 'print') window.print();
       if (e.target.dataset.action === 'view-group') { viewMode = 'group'; App.Router.render(); }
       if (e.target.dataset.action === 'view-court') { viewMode = 'court'; App.Router.render(); }
+      if (e.target.dataset.action === 'view-time') { viewMode = 'time'; App.Router.render(); }
       if (e.target.dataset.action === 'csv') {
         state.config.gruppen.forEach(function (g) {
           var ranking = Engine.computeRanking(state.config, state.plan, state.results, g.id, state.runtime.rankingModePinned[g.id]);
@@ -2449,7 +2514,7 @@ App.Views.Master = (function () {
         else {
           var parts = input.split(':').map(function (s) { return parseInt(s.trim(), 10); });
           if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) { alert('Ungültiges Format. Bitte "Zahl:Zahl" eingeben.'); return; }
-          state.results[matchId] = { team1_punkte: parts[0], team2_punkte: parts[1], status: 'beendet', enteredAt: Date.now() };
+          App.Util.setResult(state.results, matchId, parts[0], parts[1]);
         }
         App.State.set(state);
         App.Router.render();
@@ -2595,28 +2660,12 @@ App.Views.Display = (function () {
     }).filter(Boolean).join(' · ');
   }
 
-  // §7.1 Wechselphase: during the changeover, show the NEXT round prominently so people go
-  // straight to the right court -- described in the spec as the single biggest UX win of the app.
-  function isChangeoverPhase() {
-    return timerState && (timerState.phase === 'match_expired' || timerState.phase === 'changeover' || timerState.phase === 'changeover_expired');
-  }
-
   function timerCountdownHtml() {
-    if (!timerState || timerState.phase === 'idle') return { text: '--:--', cls: 'timer--neutral' };
-    var now = Date.now();
-    if (timerState.phase === 'running') {
-      var rest = timerState.endTimestamp - now;
-      var cls = rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
-      return { text: App.Util.formatCountdown(rest), cls: cls };
-    }
-    if (timerState.phase === 'paused') return { text: App.Util.formatCountdown(timerState.restMs), cls: 'timer--neutral' };
-    if (timerState.phase === 'match_expired') return { text: 'ZEIT', cls: 'timer--expired' };
-    if (timerState.phase === 'changeover') {
-      var restC = timerState.changeoverEnd - now;
-      return { text: 'Wechsel ' + App.Util.formatCountdown(restC), cls: 'timer--last-minute' };
-    }
-    if (timerState.phase === 'changeover_expired') return { text: 'Runde starten', cls: 'timer--expired' };
-    return { text: '--:--', cls: 'timer--neutral' };
+    if (!timerState || timerState.phase !== 'running') return { text: '--:--', cls: 'timer--neutral' };
+    var rest = timerState.endTimestamp - Date.now();
+    if (rest <= 0) return { text: '00:00', cls: 'timer--expired' };
+    var cls = rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
+    return { text: App.Util.formatCountdown(rest), cls: cls };
   }
 
   function renderTimerArea() {
@@ -2738,7 +2787,6 @@ App.Views.Display = (function () {
   }
 
   function currentStep() {
-    if (isChangeoverPhase()) return { type: 'next' };
     if (kiosk.pinned) {
       if (kiosk.pinned === 'ranking') return { type: 'ranking', gruppeId: (state.config.gruppen[0] || {}).id };
       return { type: kiosk.pinned };
@@ -2763,7 +2811,7 @@ App.Views.Display = (function () {
   }
 
   function advanceRotation() {
-    if (kiosk.pinned || isChangeoverPhase()) return; // manual pin or the automatic changeover view always wins
+    if (kiosk.pinned) return; // a manual pin always wins over the automatic rotation
     var steps = rotationSteps();
     rotationIdx = (rotationIdx + 1) % steps.length;
     render();
@@ -2794,6 +2842,8 @@ App.Views.Display = (function () {
 </script>
 
 <script id="mod-timer">
+// Isolated countdown tool: no phases beyond idle/running, no pause/resume, no changeover or
+// round linkage -- entering minutes and reading results are handled entirely elsewhere.
 App.Timer = (function () {
   'use strict';
   var subscribers = [];
@@ -2809,18 +2859,9 @@ App.Timer = (function () {
     var active = App.State.get();
     return (active && active.config && active.config.zeit && active.config.zeit.matchdauer_min) || 12;
   }
-  function defaultChangeoverMinutes() {
-    var active = App.State.get();
-    return (active && active.config && active.config.zeit && active.config.zeit.wechselzeit_min) || 3;
-  }
 
   function defaultState() {
-    return {
-      version: 1, phase: 'idle', minutes: defaultMinutes(), isOverridden: false,
-      endTimestamp: null, restMs: null,
-      changeoverMinutes: defaultChangeoverMinutes(), changeoverEnd: null, blinkAcked: false,
-      roundCounter: 1, audioEnabled: false, updatedAt: Date.now(), updatedBy: 'control'
-    };
+    return { version: 2, phase: 'idle', minutes: defaultMinutes(), endTimestamp: null, updatedAt: Date.now() };
   }
 
   function load() {
@@ -2833,7 +2874,7 @@ App.Timer = (function () {
   }
 
   function save(s) {
-    s.updatedAt = Date.now(); s.updatedBy = 'control';
+    s.updatedAt = Date.now();
     App.Store.trySet(key(), JSON.stringify(s));
     if (window.App.Sync && App.Sync.broadcastTimer) App.Sync.broadcastTimer(s);
     notify(s);
@@ -2847,92 +2888,27 @@ App.Timer = (function () {
 
   function start(minutes) {
     var s = load();
-    var suggested = defaultMinutes();
     var mins = minutes != null ? minutes : s.minutes;
-    var wasChangeoverExpired = (s.phase === 'changeover_expired');
     s.minutes = mins;
-    s.isOverridden = mins !== suggested;
     s.phase = 'running';
     s.endTimestamp = Date.now() + mins * 60000;
-    s.restMs = null;
-    s.blinkAcked = false;
-    s.changeoverEnd = null;
-    if (wasChangeoverExpired) s.roundCounter = (s.roundCounter || 1) + 1;
-    save(s);
-  }
-  function pause() {
-    var s = load(); if (s.phase !== 'running') return;
-    s.restMs = s.endTimestamp - Date.now(); s.endTimestamp = null; s.phase = 'paused';
-    save(s);
-  }
-  function resume() {
-    var s = load(); if (s.phase !== 'paused') return;
-    s.endTimestamp = Date.now() + s.restMs; s.restMs = null; s.phase = 'running';
     save(s);
   }
   function reset() {
     var s = load();
-    s.phase = 'idle'; s.endTimestamp = null; s.restMs = null; s.blinkAcked = false; s.changeoverEnd = null;
+    s.phase = 'idle'; s.endTimestamp = null;
     save(s);
   }
-  function adjust(deltaMin) {
-    var s = load();
-    var deltaMs = deltaMin * 60000;
-    if (s.phase === 'running') s.endTimestamp += deltaMs;
-    else if (s.phase === 'paused') s.restMs = Math.max(0, s.restMs + deltaMs);
-    else return;
-    s.isOverridden = true;
-    save(s);
-  }
-  function ackBlink() {
-    var s = load();
-    if (s.phase === 'match_expired') { s.phase = 'changeover'; s.blinkAcked = true; }
-    else if (s.phase === 'changeover_expired') { s.blinkAcked = true; }
-    save(s);
-  }
-  function setRoundCounter(n) { var s = load(); s.roundCounter = n; save(s); }
-  function setAudioEnabled(v) { var s = load(); s.audioEnabled = v; save(s); }
-  function togglePlayPause() {
-    var s = load();
-    if (s.phase === 'running') pause();
-    else if (s.phase === 'paused') resume();
-    else if (s.phase === 'idle' || s.phase === 'changeover_expired') start();
-  }
-  function forceIdle() {
-    var s = load();
-    if (s.phase === 'idle') return;
-    s.phase = 'idle'; s.endTimestamp = null; s.restMs = null; s.blinkAcked = false; s.changeoverEnd = null;
-    save(s);
-  }
-
-  // zero-crossing detection -- only the control window persists transitions (spec §7.2.1/§7.2.2)
-  function tick() {
-    var s = load();
-    var now = Date.now();
-    var changed = false;
-    if (s.phase === 'running' && s.endTimestamp - now <= 0) {
-      s.phase = 'match_expired';
-      s.changeoverEnd = s.endTimestamp + s.changeoverMinutes * 60000;
-      s.blinkAcked = false;
-      changed = true;
-    }
-    if ((s.phase === 'match_expired' || s.phase === 'changeover') && s.changeoverEnd != null && s.changeoverEnd - now <= 0) {
-      s.phase = 'changeover_expired';
-      s.blinkAcked = false;
-      changed = true;
-    }
-    if (changed) save(s); else notify(s);
-  }
+  function forceIdle() { reset(); }
 
   function startTicking() {
     if (tickInterval) return;
-    tickInterval = setInterval(tick, 200);
+    tickInterval = setInterval(function () { notify(load()); }, 200);
   }
 
   return {
-    get: get, getPhase: getPhase, start: start, pause: pause, resume: resume, reset: reset,
-    adjust: adjust, ackBlink: ackBlink, setRoundCounter: setRoundCounter, setAudioEnabled: setAudioEnabled,
-    togglePlayPause: togglePlayPause, forceIdle: forceIdle, onChange: onChange, startTicking: startTicking,
+    get: get, getPhase: getPhase, start: start, reset: reset,
+    forceIdle: forceIdle, onChange: onChange, startTicking: startTicking,
     defaultMinutes: defaultMinutes
   };
 })();
@@ -2946,13 +2922,10 @@ App.Views.Timer = (function () {
   function fmt(ms) { return App.Util.formatCountdown(Math.max(0, ms)); }
 
   function phaseClass(s, now) {
-    if (s.phase === 'running') {
-      var rest = s.endTimestamp - now;
-      return rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
-    }
-    if (s.phase === 'match_expired' || s.phase === 'changeover_expired') return 'timer--expired';
-    if (s.phase === 'changeover') return 'timer--last-minute';
-    return 'timer--neutral';
+    if (s.phase !== 'running') return 'timer--neutral';
+    var rest = s.endTimestamp - now;
+    if (rest <= 0) return 'timer--expired';
+    return rest <= 10000 ? 'timer--final-seconds' : rest <= 60000 ? 'timer--last-minute' : 'timer--neutral';
   }
 
   // Survives repeated paint() calls -- the view repaints on every ~200ms tick (to keep the
@@ -2975,42 +2948,23 @@ App.Views.Timer = (function () {
     var now = Date.now();
     var cls = phaseClass(s, now);
     var countdownText;
-    if (s.phase === 'idle') countdownText = App.Util.formatCountdown(s.minutes * 60000);
-    else if (s.phase === 'running') countdownText = fmt(s.endTimestamp - now);
-    else if (s.phase === 'paused') countdownText = fmt(s.restMs);
-    else if (s.phase === 'match_expired') countdownText = 'ZEIT';
-    else if (s.phase === 'changeover') countdownText = 'Wechsel: ' + fmt(s.changeoverEnd - now);
-    else if (s.phase === 'changeover_expired') countdownText = 'Runde starten';
+    if (s.phase === 'running') { var rest = s.endTimestamp - now; countdownText = rest <= 0 ? '00:00' : fmt(rest); }
+    else countdownText = App.Util.formatCountdown(s.minutes * 60000);
 
     var html = '<h1>Timer</h1>';
     html += '<div class="panel ' + cls + '" style="text-align:center;padding:var(--space-6);margin-bottom:1rem">';
-    if (App.State.get() && App.State.get().plan) {
-      html += '<div style="font-size:20px;margin-bottom:8px">Runde ' + s.roundCounter + '</div>';
-    }
     html += '<div style="font-size:96px;font-weight:800;font-variant-numeric:tabular-nums">' + countdownText + '</div>';
-    if ((s.phase === 'match_expired' || s.phase === 'changeover_expired') && !s.blinkAcked) {
-      html += '<button data-action="ack" class="primary" style="margin-top:16px;font-size:20px;padding:12px 24px">Bestätigen</button>';
-    }
     html += '</div>';
 
-    if (s.phase === 'idle' || s.phase === 'changeover_expired') {
-      html += '<div class="panel" style="margin-bottom:1rem">';
+    html += '<div class="panel" style="margin-bottom:1rem">';
+    if (s.phase !== 'running') {
       html += '<label>Minuten <input type="number" id="timer-minutes" value="' + s.minutes + '" style="width:80px"></label> ';
       [12, 15, 20].forEach(function (p) { html += '<button data-action="preset" data-min="' + p + '">' + p + ' Min</button> '; });
       html += '<br><br><button class="primary" data-action="start" style="font-size:18px;padding:8px 20px">Start</button>';
-      html += '</div>';
     } else {
-      html += '<div class="panel" style="margin-bottom:1rem">';
-      if (s.phase === 'running') html += '<button data-action="pause">Pause</button> ';
-      if (s.phase === 'paused') html += '<button data-action="resume">Fortsetzen</button> ';
-      html += '<button data-action="reset">Reset</button> ';
-      html += '<button data-action="minus">-1 Min</button> ';
-      html += '<button data-action="plus">+1 Min</button>';
-      if (s.isOverridden) html += '<div style="color:var(--warn);margin-top:8px">Abweichung vom Vorschlagswert -- der Spielplan wird dadurch NICHT verschoben.</div>';
-      html += '</div>';
+      html += '<button data-action="reset">Reset</button>';
     }
-
-    html += '<div class="panel"><label>Rundenzähler manuell korrigieren: <input type="number" id="round-counter-input" value="' + s.roundCounter + '" style="width:80px"></label></div>';
+    html += '</div>';
 
     var state = App.State.get();
     if (state && state.plan && state.config.gruppen.length) {
@@ -3048,12 +3002,7 @@ App.Views.Timer = (function () {
       var action = btn.dataset.action;
       if (action === 'preset') { if (minutesInput) minutesInput.value = btn.dataset.min; App.Timer.start(parseInt(btn.dataset.min, 10)); }
       else if (action === 'start') App.Timer.start(parseInt((minutesInput && minutesInput.value) || s.minutes, 10));
-      else if (action === 'pause') App.Timer.pause();
-      else if (action === 'resume') App.Timer.resume();
       else if (action === 'reset') App.Timer.reset();
-      else if (action === 'minus') App.Timer.adjust(-1);
-      else if (action === 'plus') App.Timer.adjust(1);
-      else if (action === 'ack') App.Timer.ackBlink();
       else if (action === 'shift-preview') {
         var offsetMin = parseInt(root.querySelector('#shift-minutes').value, 10) || 0;
         renderShiftPreview(offsetMin);
@@ -3082,20 +3031,9 @@ App.Views.Timer = (function () {
         App.Router.render();
       }
     });
-    var rc = root.querySelector('#round-counter-input');
-    if (rc) rc.addEventListener('change', function () { App.Timer.setRoundCounter(parseInt(rc.value, 10) || 1); });
   }
 
   return { render: render };
-})();
-
-(function () {
-  document.addEventListener('keydown', function (e) {
-    if (location.hash !== '#/timer') return;
-    var tag = (document.activeElement && document.activeElement.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (e.code === 'Space') { e.preventDefault(); App.Timer.togglePlayPause(); }
-  });
 })();
 </script>
 
@@ -3121,6 +3059,47 @@ App.Views.Entry = (function () {
     return out;
   }
 
+  // Already-completed rounds, most recent first -- shown separately so a typo from a couple of
+  // rounds ago can still be fixed without hunting through Master-Übersicht.
+  function collectPastMatches(state) {
+    var out = [];
+    state.config.gruppen.forEach(function (g) {
+      var rounds = (state.plan.groups[g.id] || { rounds: [] }).rounds;
+      var roundNr = currentRoundFor(state, g.id);
+      rounds.filter(function (r) { return r.rundenNr < roundNr; }).forEach(function (round) {
+        round.matches.forEach(function (m) { out.push({ gruppe: g, round: round, match: m }); });
+      });
+    });
+    out.sort(function (a, b) { return b.round.rundenNr - a.round.rundenNr || a.gruppe.id.localeCompare(b.gruppe.id) || a.match.court - b.match.court; });
+    return out;
+  }
+
+  function historyTitle(res) {
+    if (!res || !res.history || !res.history.length) return '';
+    var lines = res.history.map(function (h) {
+      return 'vorher ' + h.team1_punkte + ':' + h.team2_punkte + ' (bis ' + new Date(h.changedAt).toLocaleString('de-CH') + ')';
+    });
+    return lines.join('\n');
+  }
+
+  function matchRow(state, entry) {
+    var res = state.results[entry.match.match_id];
+    var a = res && res.status === 'beendet' ? res.team1_punkte : '';
+    var b = res && res.status === 'beendet' ? res.team2_punkte : '';
+    var editedTitle = historyTitle(res);
+    var html = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">';
+    html += '<span class="group-badge" style="--group-accent:' + entry.gruppe.accentColor + '">' + entry.gruppe.id + '</span>';
+    html += '<div style="width:90px;color:var(--text-dim)">Runde ' + entry.round.rundenNr + ', Court ' + entry.match.court + '</div>';
+    html += '<div style="flex:1">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team1)) + '</div>';
+    html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="a" value="' + a + '" style="width:70px">';
+    html += '<span>:</span>';
+    html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="b" value="' + b + '" style="width:70px">';
+    html += '<div style="flex:1;text-align:right">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team2)) + '</div>';
+    html += editedTitle ? '<span title="' + App.Util.escapeHtml(editedTitle) + '" style="color:var(--text-dim);cursor:help">✎ bearbeitet</span>' : '<span style="width:80px"></span>';
+    html += '</div>';
+    return html;
+  }
+
   function render() {
     var state = App.State.get();
     var root = document.createElement('div');
@@ -3129,29 +3108,29 @@ App.Views.Entry = (function () {
       return root;
     }
     var entries = collectMatches(state);
+    var past = collectPastMatches(state);
     var html = '<h1>Ergebniseingabe</h1>';
-    if (entries.length === 0) {
+    if (entries.length === 0 && past.length === 0) {
       html += '<p style="color:var(--text-dim)">Alle Runden abgeschlossen.</p>';
       root.innerHTML = html;
       return root;
     }
-    html += '<div class="panel">';
-    entries.forEach(function (entry) {
-      var res = state.results[entry.match.match_id];
-      var a = res && res.status === 'beendet' ? res.team1_punkte : '';
-      var b = res && res.status === 'beendet' ? res.team2_punkte : '';
-      html += '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">';
-      html += '<span class="group-badge" style="--group-accent:' + entry.gruppe.accentColor + '">' + entry.gruppe.id + '</span>';
-      html += '<div style="width:70px;color:var(--text-dim)">Runde ' + entry.round.rundenNr + ', Court ' + entry.match.court + '</div>';
-      html += '<div style="flex:1">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team1)) + '</div>';
-      html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="a" value="' + a + '" style="width:70px">';
-      html += '<span>:</span>';
-      html += '<input type="number" min="0" inputmode="numeric" data-match="' + entry.match.match_id + '" data-side="b" value="' + b + '" style="width:70px">';
-      html += '<div style="flex:1;text-align:right">' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, entry.match.team2)) + '</div>';
+    if (entries.length) {
+      html += '<div class="panel">';
+      entries.forEach(function (entry) { html += matchRow(state, entry); });
+      html += '<button class="primary" data-action="save">Speichern &amp; nächste Runde</button>';
       html += '</div>';
-    });
-    html += '<button class="primary" data-action="save">Speichern &amp; nächste Runde</button>';
-    html += '</div>';
+    } else {
+      html += '<p style="color:var(--text-dim)">Alle Runden abgeschlossen.</p>';
+    }
+    if (past.length) {
+      html += '<details class="panel no-print" style="margin-top:1rem">';
+      html += '<summary style="cursor:pointer;color:var(--text-dim)">Frühere Ergebnisse korrigieren (' + past.length + ')</summary>';
+      html += '<div style="margin-top:12px">';
+      past.forEach(function (entry) { html += matchRow(state, entry); });
+      html += '<button data-action="save-past">Korrekturen speichern</button>';
+      html += '</div></details>';
+    }
     root.innerHTML = html;
 
     var inputs = App.Util.qsa('input[data-match]', root);
@@ -3164,7 +3143,10 @@ App.Views.Entry = (function () {
         else { commit(); }
       });
     });
-    root.querySelector('[data-action="save"]').addEventListener('click', commit);
+    var saveBtn = root.querySelector('[data-action="save"]');
+    if (saveBtn) saveBtn.addEventListener('click', commit);
+    var savePastBtn = root.querySelector('[data-action="save-past"]');
+    if (savePastBtn) savePastBtn.addEventListener('click', commit);
 
     function commit() {
       var byMatch = {};
@@ -3177,6 +3159,8 @@ App.Views.Entry = (function () {
       Object.keys(byMatch).forEach(function (matchId) {
         var a = parseInt(byMatch[matchId].a, 10), b = parseInt(byMatch[matchId].b, 10);
         if (isNaN(a) || isNaN(b)) return;
+        var existing = state.results[matchId];
+        if (existing && existing.status === 'beendet' && existing.team1_punkte === a && existing.team2_punkte === b) return; // unverändert, keine erneute Warnung
         var sum = a + b;
         if (a > state.config.scoring.max_punkte_plausibilitaet || b > state.config.scoring.max_punkte_plausibilitaet) warnings.push(matchId + ': Wert über Plausibilitätsgrenze (' + state.config.scoring.max_punkte_plausibilitaet + ')');
         if (sum === 0) warnings.push(matchId + ': 0:0 erfasst');
@@ -3186,7 +3170,7 @@ App.Views.Entry = (function () {
       Object.keys(byMatch).forEach(function (matchId) {
         var a = parseInt(byMatch[matchId].a, 10), b = parseInt(byMatch[matchId].b, 10);
         if (isNaN(a) || isNaN(b)) return;
-        state.results[matchId] = { team1_punkte: a, team2_punkte: b, status: 'beendet', enteredAt: Date.now() };
+        App.Util.setResult(state.results, matchId, a, b);
       });
       App.State.set(state);
       App.Router.render();
@@ -3450,63 +3434,6 @@ App.Views.Search = (function () {
 })();
 </script>
 
-<script id="mod-views-courtboard">
-App.Views = App.Views || {};
-App.Views.CourtBoard = (function () {
-  'use strict';
-
-  function render() {
-    var state = App.State.get();
-    var root = document.createElement('div');
-    if (!state || !state.plan || state.config.courts.length === 0) {
-      root.innerHTML = '<h1>Court-Aushang</h1><p style="color:var(--text-dim)">Kein Plan vorhanden.</p>';
-      return root;
-    }
-    var html = '<h1 class="no-print">Court-Aushang: ' + App.Util.escapeHtml(state.config.meta.name) + '</h1>';
-    html += '<div class="no-print" style="margin-bottom:1rem"><button data-action="print">Drucken</button></div>';
-
-    state.config.courts.forEach(function (court) {
-      var entries = [];
-      state.config.gruppen.forEach(function (g) {
-        (state.plan.groups[g.id] || { rounds: [] }).rounds.forEach(function (round) {
-          round.matches.filter(function (m) { return m.court === court; }).forEach(function (m) {
-            entries.push({ gruppe: g, round: round, match: m });
-          });
-        });
-      });
-      entries.sort(function (a, b) { return a.match.start - b.match.start; });
-
-      html += '<div class="court-page panel" style="margin-bottom:1rem">';
-      html += '<h2>Court ' + court + '</h2>';
-      if (entries.length === 0) {
-        html += '<p style="color:var(--text-dim)">Keine Runden auf diesem Court.</p>';
-      } else {
-        html += '<table><thead><tr><th>Zeit</th><th>Gruppe</th><th>Runde</th><th>Team 1</th><th></th><th>Team 2</th><th>Ergebnis</th></tr></thead><tbody>';
-        entries.forEach(function (e) {
-          var res = state.results[e.match.match_id];
-          var status = res && res.status === 'beendet' ? (res.team1_punkte + ':' + res.team2_punkte) : '';
-          html += '<tr><td>' + Engine.toHHMM(e.match.start) + '</td>' +
-            '<td><span class="group-badge" style="--group-accent:' + e.gruppe.accentColor + '">' + e.gruppe.id + '</span></td>' +
-            '<td>' + e.round.rundenNr + '</td>' +
-            '<td>' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, e.match.team1)) + '</td>' +
-            '<td style="color:var(--text-dim)">vs</td>' +
-            '<td>' + App.Util.escapeHtml(App.Views.Master.teamNames(state.config, e.match.team2)) + '</td>' +
-            '<td>' + status + '</td></tr>';
-        });
-        html += '</tbody></table>';
-      }
-      html += '</div>';
-    });
-
-    root.innerHTML = html;
-    root.addEventListener('click', function (e) { if (e.target.dataset.action === 'print') window.print(); });
-    return root;
-  }
-
-  return { render: render };
-})();
-</script>
-
 <script id="mod-router">
 App.Router = (function () {
   'use strict';
@@ -3514,7 +3441,7 @@ App.Router = (function () {
   var TABS = [
     ['start', 'Turniere'], ['setup', 'Setup'], ['master', 'Master-Übersicht'],
     ['entry', 'Ergebnisse'], ['timer', 'Timer'], ['search', 'Spielersuche'],
-    ['court-board', 'Court-Aushang'], ['ranking', 'Rangliste']
+    ['ranking', 'Rangliste']
   ];
 
   function routes() {
@@ -3525,7 +3452,6 @@ App.Router = (function () {
       'entry': function () { return App.Views.Entry ? App.Views.Entry.render() : placeholder('Ergebniseingabe'); },
       'timer': function () { return App.Views.Timer ? App.Views.Timer.render() : placeholder('Timer'); },
       'search': function () { return App.Views.Search ? App.Views.Search.render() : placeholder('Spielersuche'); },
-      'court-board': function () { return App.Views.CourtBoard ? App.Views.CourtBoard.render() : placeholder('Court-Aushang'); },
       'ranking': function () { return App.Views.Ranking ? App.Views.Ranking.render() : placeholder('Rangliste'); }
     };
   }
