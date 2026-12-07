@@ -1,0 +1,174 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/bebas-neue/latin-400.css";
+
+/*
+  Design-Tokens nach CI-Guide v1.5 (Repo vereinswebsite, docs/ci-guide.md), übernommen aus
+  vereinswebsite/src/styles/global.css. Bei Änderungen dort hier nachziehen.
+*/
+@theme {
+  --color-primary: #cea8f0;        /* Lavendel: nur Flächen, nie Text/Icon auf Weiß */
+  --color-primary-dark: #6f42a8;   /* Links, Akzente, Fokus */
+  --color-primary-tint: #f6f0fc;   /* Zebra, Hover, Badge-Grund */
+
+  --color-white: #ffffff;
+  --color-neutraldark: #1f1f1f;    /* Text, Primär-Button, dunkle Flächen */
+  --color-text-muted: #55505c;     /* Sekundärtext */
+  --color-neutrallight: #f2f2f2;   /* Cards */
+  --color-border: #d6d1db;         /* Card-Rand, Trenner */
+  --color-field-border: #8a8591;   /* Formularfelder */
+
+  --color-signal: #c8f000;         /* Neon, nur auf dunklem Grund */
+  --color-signal-hover: #b5d900;
+  --color-secondary: #0f4c5c;      /* Petrol: Info */
+
+  --color-success: #1b7f4b;
+  --color-warning: #8a5300;
+  --color-danger: #c62828;
+
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-display: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+
+  --radius-sm: 0.25rem;
+  --radius-lg: 0.5rem;
+
+  --spacing-touch: 2.75rem;
+  --container-content: 70rem;
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border, currentColor);
+  }
+
+  html {
+    color: var(--color-neutraldark);
+    background-color: var(--color-white);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5rem;
+    overflow-x: hidden;
+  }
+
+  a {
+    color: var(--color-primary-dark);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  /* Fokusring ist Pflicht (CI 3): 2 px Lavendel Dark, auf dunklem Grund Lavendel */
+  :focus-visible {
+    outline: 2px solid var(--color-primary-dark);
+    outline-offset: 2px;
+  }
+  .on-dark :focus-visible {
+    outline-color: var(--color-primary);
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@utility type-hero {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-synthesis: none;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.92;
+  font-size: clamp(3rem, 2.2rem + 3vw, 4.5rem);
+}
+
+@utility type-big-number {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+@utility type-h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+@utility type-h3 {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabellen nach CI 8.2: Anthrazit-Kopf, Lavendel-Tint-Zebra, tabellarische Ziffern */
+@layer components {
+  .pcf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .pcf-table th {
+    background: var(--color-neutraldark);
+    color: var(--color-white);
+    font-weight: 600;
+    text-align: left;
+    padding: 0.75rem 1rem;
+    white-space: nowrap;
+  }
+  .pcf-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: top;
+  }
+  .pcf-table tbody tr:nth-child(even) {
+    background: var(--color-primary-tint);
+  }
+  .pcf-table .num {
+    text-align: right;
+  }
+  .pcf-table.compact th,
+  .pcf-table.compact td {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    font-size: 11pt;
+  }
+  .print-break {
+    break-before: page;
+  }
+  .pcf-table th {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

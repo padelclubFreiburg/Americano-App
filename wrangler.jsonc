@@ -1,0 +1,66 @@
+// Worker „pcf-americano“: Americano-Turnier-App, siehe CLAUDE.md.
+//
+// Oben steht die lokale Entwicklung (npm run preview / npm run dev:worker): lokale D1, Admin ohne
+// Access, Testdaten statt Event-Anmeldungen. production steht unter "env" und wird nur über
+// GitHub Actions deployt (.github/workflows/deploy.yml). Hier stehen keine Secrets und keine Personendaten.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pcf-americano-dev",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Die App (vite build → dist/) als statische Dateien; unbekannte Pfade liefern index.html (Single-Page-App).
+  // /api/* geht immer zuerst an den Worker.
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  // täglich 2:45 UTC Speicherfrist (src/worker/retention.ts)
+  "triggers": { "crons": ["45 2 * * *"] },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "PUBLIC_URL": "http://localhost:8787",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pcf-americano-dev",
+      // Lokale D1 (.wrangler/state), die ID ist nur ein Schlüssel.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "env": {
+    "production": {
+      "name": "pcf-americano",
+      // Eigene Domain direkt am Worker (Cloudflare legt DNS-Eintrag und Zertifikat an).
+      "routes": [{ "pattern": "turnier.padelclub-freiburg.de", "custom_domain": true }],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "PUBLIC_URL": "https://turnier.padelclub-freiburg.de",
+        // Cloudflare Access (Zero Trust) für /admin* und /api/admin/*: Team-Domain und
+        // Application Audience (AUD) der Anwendung „PCF Turnier Admin“, beides kein Secret.
+        "ACCESS_TEAM_DOMAIN": "dawn-meadow-1268.cloudflareaccess.com",
+        "ACCESS_AUD": "",
+      },
+      "triggers": { "crons": ["45 2 * * *"] },
+      // Event-Anmeldungen: RPC zum Worker pcf-events (Repo vereinswebsite, events/src/rpc.ts)
+      "services": [{ "binding": "EVENTS", "service": "pcf-events", "entrypoint": "EventsRpc" }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "pcf-americano",
+          // D1 im Vereinskonto, Jurisdiction EU. ID trägt Claude ein, sobald Fabio die Datenbank angelegt hat.
+          "database_id": "D1-ID-FEHLT",
+          "migrations_dir": "migrations",
+        },
+      ],
+    },
+  },
+}
