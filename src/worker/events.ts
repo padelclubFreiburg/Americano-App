@@ -13,6 +13,7 @@ function rpc(env: Env): EventsRpc {
 }
 
 function unreachable(err: unknown): AppError {
+  if (err instanceof Error && /Event gibt es nicht/.test(err.message)) return new AppError(404, "Dieses Event gibt es in den Anmeldungen nicht (mehr).");
   console.error("Events-RPC fehlgeschlagen", err instanceof Error ? err.message : String(err));
   return new AppError(502, "Die Event-Anmeldungen sind gerade nicht erreichbar. Versuch es gleich noch einmal oder trag die Personen von Hand ein.");
 }
