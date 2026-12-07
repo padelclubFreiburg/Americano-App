@@ -111,6 +111,7 @@ Personen sind pro Turnier gespeichert: Name, Level, Geschlecht, `registrationId`
 ## Stand und offene Punkte
 
 - **Dezember 2026:** Neuaufbau als PR. Offen für Fabio: Schritte in `docs/einrichtung.md` (D1, Secrets, Access, Domain vom Pages-Projekt lösen). Claude trägt danach D1-ID und Access-AUD in `wrangler.jsonc` ein (`D1-ID-FEHLT`, `ACCESS_AUD`).
+- **Cloudflare Workers Builds:** Der Worker `pcf-americano-app` ist mit diesem Repo verbunden und baut bei jedem Push (schlägt fehl, Name passt nicht). Fabio trennt die Verbindung im Dashboard (`docs/einrichtung.md`, Schritt 4); deployt wird nur über Actions.
 - **PR im Repo `vereinswebsite`:** `EventsRpc` im Worker `pcf-events` und Abschnitt zur Turnier-App in der Datenschutzerklärung. Bis er gemergt ist, zeigt der Import einen Hinweis; Personen lassen sich dann von Hand oder per Schnellerfassung eintragen.
 - **Winter-Americano 19.12.2026:** nach der Losung (12.12.) Import mit echten Daten testen, Probelauf auf dem Handy bis 17.12., ab 18.12. keine Änderungen mehr.
 - Ideen für später: Anzeige für einen Bildschirm am Court, Mail mit Spielplan an Teilnehmende, Statistiken über mehrere Turniere.

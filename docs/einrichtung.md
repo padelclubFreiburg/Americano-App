@@ -50,17 +50,18 @@ Eingabe-Link (`/eingabe/…`) und Live-Ansicht (`/live/…`) bleiben bewusst au�
 
 ## 4. Alte App von der Domain lösen (direkt vor dem Merge)
 
-`turnier.padelclub-freiburg.de` hängt noch am Pages-Projekt der alten App. Der neue Worker übernimmt die Domain selbst, dafür muss sie frei sein.
+`turnier.padelclub-freiburg.de` hängt noch an der alten App (Pages-Projekt `americano-turnier` oder Worker `pcf-americano-app`). Der neue Worker `pcf-americano` übernimmt die Domain selbst, dafür muss sie frei sein.
 
 1. **Falls du alte Turniere behalten willst:** in der alten App „Turniere“ → „Alle exportieren“. Die Daten liegen nur in deinem Browser und sind nach dem Umzug dort nicht mehr erreichbar. Die JSON-Datei lässt sich in der neuen App unter „Datei importieren“ wieder einlesen (ohne Ergebnisse).
-2. **Workers & Pages** → Pages-Projekt `americano-turnier` → **Custom domains** → `turnier.padelclub-freiburg.de` → **Remove**.
-3. **DNS** (Zone `padelclub-freiburg.de`) → Eintrag `turnier` (CNAME auf `….pages.dev`) löschen, falls er noch da ist.
+2. **Workers & Pages** → das Projekt, an dem die Domain hängt (`americano-turnier` oder `pcf-americano-app`) → **Custom domains** bzw. **Settings → Domains & Routes** → `turnier.padelclub-freiburg.de` → **Remove**.
+3. **DNS** (Zone `padelclub-freiburg.de`) → Eintrag `turnier` löschen, falls er noch da ist.
 4. Jetzt den PR mergen. Der Workflow legt die Domain für den Worker neu an (DNS-Eintrag und Zertifikat macht Cloudflare).
 
-Das Pages-Projekt kannst du danach löschen.
+**Automatische Builds von Cloudflare abschalten:** Der Worker `pcf-americano-app` ist mit diesem Repo verbunden (Workers Builds) und baut bei jedem Push, das schlägt mit dem neuen Aufbau fehl („Workers Builds: pcf-americano-app“ im PR). Deployt wird jetzt nur noch über GitHub Actions. Deshalb: **Workers & Pages** → `pcf-americano-app` → **Settings** → **Builds** → Repository **trennen (Disconnect)**. Hängt dort keine Domain mehr, kannst du den Worker danach löschen, ebenso das alte Pages-Projekt.
 
 ## 5. Nach dem Merge prüfen
 
+0. Starten die Tests in einem PR nicht (keine Prüfung „Turnier-App“ unten im PR), steht im PR oder unter **Actions** meist „Approve workflows to run“: einmal auf **Approve and run** klicken. Workflows von Claude brauchen je nach Repo-Einstellung diese Freigabe.
 1. GitHub → **Actions** → Lauf „Turnier-App“ muss grün sein (Test, dann Deploy).
 2. `https://turnier.padelclub-freiburg.de/api/health` zeigt `"version"` = Merge-Commit.
 3. `https://turnier.padelclub-freiburg.de/admin` → Access-Login per Einmalcode → Turnierliste.
