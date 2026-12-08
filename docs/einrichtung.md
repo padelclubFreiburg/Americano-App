@@ -4,7 +4,7 @@ Schritt-für-Schritt für Fabio. Claude Code hat keinen Cloudflare-Zugang; was h
 
 **Reihenfolge:** Schritte 1, 2 und 3 jederzeit. Danach bekommt Claude die D1-ID und den AUD-Wert. Schritt 4 direkt vor dem Merge des PRs, Schritt 5 nach dem Merge.
 
-**Stand 8.12.2026:** Schritt 1 erledigt (D1-ID `3198a082-1d22-4f8e-83a8-26fe55fe3b80` steht in `wrangler.jsonc`), Schritt 2 erledigt (Repo-Secrets). Offen: Schritt 3 (AUD an Claude), dann Schritt 4 und 5.
+**Stand 8.12.2026:** Schritt 1 erledigt (D1-ID `3198a082-1d22-4f8e-83a8-26fe55fe3b80` steht in `wrangler.jsonc`), Schritt 2 erledigt (Repo-Secrets). Schritt 3 erledigt (AUD in `wrangler.jsonc`), Domain gelöst. Offen: Workers Builds von `pcf-americano-app` trennen (Schritt 4), Merge, Schritt 5.
 
 Die App bleibt unter der bisherigen Adresse **americano.padelclub-freiburg.de**.
 

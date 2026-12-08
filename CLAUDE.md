@@ -110,7 +110,7 @@ Personen sind pro Turnier gespeichert: Name, Level, Geschlecht, `registrationId`
 
 ## Stand und offene Punkte
 
-- **Dezember 2026:** Neuaufbau als PR. D1 `pcf-americano` angelegt (ID in `wrangler.jsonc`), Repo-Secrets gesetzt (8.12.). Offen für Fabio: Access-Anwendung (AUD an Claude, kommt nach `ACCESS_AUD` in `wrangler.jsonc`), Domain americano.padelclub-freiburg.de von der alten App lösen (`docs/einrichtung.md`).
+- **Dezember 2026:** Neuaufbau als PR. D1 `pcf-americano` angelegt (ID in `wrangler.jsonc`), Repo-Secrets gesetzt (8.12.). Access-Anwendung „PCF Turnier Admin“ eingerichtet (AUD in `wrangler.jsonc`), Domain von der alten App gelöst (8.12.). Offen: Workers Builds von `pcf-americano-app` trennen, Merge.
 - **Cloudflare Workers Builds:** Der Worker `pcf-americano-app` ist mit diesem Repo verbunden und baut bei jedem Push (schlägt fehl, Name passt nicht). Fabio trennt die Verbindung im Dashboard (`docs/einrichtung.md`, Schritt 4); deployt wird nur über Actions.
 - **PR im Repo `vereinswebsite`:** `EventsRpc` im Worker `pcf-events` und Abschnitt zur Turnier-App in der Datenschutzerklärung. Bis er gemergt ist, zeigt der Import einen Hinweis; Personen lassen sich dann von Hand oder per Schnellerfassung eintragen.
 - **Winter-Americano 19.12.2026:** nach der Losung (12.12.) Import mit echten Daten testen, Probelauf auf dem Handy bis 17.12., ab 18.12. keine Änderungen mehr.

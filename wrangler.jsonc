@@ -25,7 +25,7 @@
     "ENVIRONMENT": "development",
     "PUBLIC_URL": "http://localhost:8787",
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    "ACCESS_AUD": "9d6781f6b521f014571189a68bd48090474ca0610aa2e932462f5bd18f5ad75d",
   },
   "d1_databases": [
     {
