@@ -1,0 +1,109 @@
+# Worker „pcf-americano“ (Turnier-App, CLAUDE.md).
+# Prüft bei jedem Pull Request und Push (ohne Secrets): Typecheck, Unit-Tests, Build, Browser-Tests.
+# Deployt nur bei einem Push auf master: Migrationen auf die D1 „pcf-americano“, dann den Worker,
+# danach Smoke-Test auf /api/health mit der Commit-Version.
+# Claude Code hat keinen Cloudflare-Zugang; deployt wird nur hier.
+# Repository-Secrets (setzt Fabio): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+name: Turnier-App
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: turnier-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Typecheck, Tests, Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Abhängigkeiten
+        run: npm ci --legacy-peer-deps
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit-Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Browser installieren
+        run: npx playwright install --with-deps chromium
+      - name: Browser-Tests gegen wrangler dev
+        env:
+          CI: "true"
+        run: npm run test:e2e
+      - name: Screenshots aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test-results/screens
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    name: Deploy production
+    needs: test
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Einrichtung prüfen
+        run: |
+          if grep -q '"D1-ID-FEHLT"' wrangler.jsonc; then
+            echo "::error::In wrangler.jsonc fehlt die ID der D1 pcf-americano (docs/einrichtung.md, Schritt 1)."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Repository-Secrets CLOUDFLARE_API_TOKEN und CLOUDFLARE_ACCOUNT_ID fehlen (docs/einrichtung.md, Schritt 2)."
+            exit 1
+          fi
+      - name: Abhängigkeiten
+        run: npm ci --legacy-peer-deps
+      - name: Build
+        run: npm run build
+      - name: Migrationen (production)
+        run: npx wrangler d1 migrations apply DB --remote --env production
+      - name: Deploy pcf-americano
+        run: npx wrangler deploy --env production --var "APP_VERSION:${GITHUB_SHA}"
+      - name: Smoke-Test /api/health
+        run: |
+          url="https://americano.padelclub-freiburg.de/api/health"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if body=$(curl -fsS --max-time 10 "$url"); then
+              if echo "$body" | grep -q "\"version\":\"$GITHUB_SHA\""; then
+                echo "pcf-americano läuft mit Version $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          echo "::error::$url antwortet nicht mit Version $GITHUB_SHA (Domain oder Deploy prüfen, docs/einrichtung.md)"
+          exit 1
