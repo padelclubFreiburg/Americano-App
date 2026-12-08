@@ -9,7 +9,7 @@ export interface Env {
   /** Service Binding mit RPC zum Worker pcf-events, nur in production */
   EVENTS?: EventsRpc;
   ENVIRONMENT: Environment;
-  /** Adresse der App ohne Schrägstrich am Ende, z. B. https://turnier.padelclub-freiburg.de */
+  /** Adresse der App ohne Schrägstrich am Ende, z. B. https://americano.padelclub-freiburg.de */
   PUBLIC_URL: string;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;

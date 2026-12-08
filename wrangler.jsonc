@@ -40,10 +40,10 @@
     "production": {
       "name": "pcf-americano",
       // Eigene Domain direkt am Worker (Cloudflare legt DNS-Eintrag und Zertifikat an).
-      "routes": [{ "pattern": "turnier.padelclub-freiburg.de", "custom_domain": true }],
+      "routes": [{ "pattern": "americano.padelclub-freiburg.de", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "production",
-        "PUBLIC_URL": "https://turnier.padelclub-freiburg.de",
+        "PUBLIC_URL": "https://americano.padelclub-freiburg.de",
         // Cloudflare Access (Zero Trust) für /admin* und /api/admin/*: Team-Domain und
         // Application Audience (AUD) der Anwendung „PCF Turnier Admin“, beides kein Secret.
         "ACCESS_TEAM_DOMAIN": "dawn-meadow-1268.cloudflareaccess.com",
@@ -56,8 +56,8 @@
         {
           "binding": "DB",
           "database_name": "pcf-americano",
-          // D1 im Vereinskonto, Jurisdiction EU. ID trägt Claude ein, sobald Fabio die Datenbank angelegt hat.
-          "database_id": "D1-ID-FEHLT",
+          // D1 im Vereinskonto, Jurisdiction EU (angelegt von Fabio, 8.12.2026)
+          "database_id": "3198a082-1d22-4f8e-83a8-26fe55fe3b80",
           "migrations_dir": "migrations",
         },
       ],

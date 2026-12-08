@@ -4,6 +4,10 @@ Schritt-für-Schritt für Fabio. Claude Code hat keinen Cloudflare-Zugang; was h
 
 **Reihenfolge:** Schritte 1, 2 und 3 jederzeit. Danach bekommt Claude die D1-ID und den AUD-Wert. Schritt 4 direkt vor dem Merge des PRs, Schritt 5 nach dem Merge.
 
+**Stand 8.12.2026:** Schritt 1 erledigt (D1-ID `3198a082-1d22-4f8e-83a8-26fe55fe3b80` steht in `wrangler.jsonc`), Schritt 2 erledigt (Repo-Secrets). Offen: Schritt 3 (AUD an Claude), dann Schritt 4 und 5.
+
+Die App bleibt unter der bisherigen Adresse **americano.padelclub-freiburg.de**.
+
 ## 1. D1-Datenbank anlegen
 
 1. Cloudflare-Dashboard → **Storage & Databases** → **D1 SQL Database** → **Create Database**.
@@ -40,8 +44,8 @@ Der Admin (`/admin`) und seine API (`/api/admin/…`) stehen hinter einer eigene
 1. **Zero Trust** → **Access** → **Applications** → **Add an application** → **Self-hosted** (bzw. „Public DNS“).
 2. Name: `PCF Turnier Admin`. Session Duration: `24 hours`.
 3. **Public hostnames**, zwei Einträge:
-   - Subdomain `turnier`, Domain `padelclub-freiburg.de`, Path `admin`
-   - Subdomain `turnier`, Domain `padelclub-freiburg.de`, Path `api/admin`
+   - Subdomain `americano`, Domain `padelclub-freiburg.de`, Path `admin`
+   - Subdomain `americano`, Domain `padelclub-freiburg.de`, Path `api/admin`
 4. **Policy:** Name „Vorstand“, Action **Allow**, Include → **Emails** → deine Adresse und Dinos Adresse.
 5. Login methods: **One-time PIN** (wie bei den Events).
 6. Speichern. In der Anwendung unter **Overview/Basic information** den **Application Audience (AUD) Tag** kopieren → **an Claude schicken**.
@@ -50,11 +54,11 @@ Eingabe-Link (`/eingabe/…`) und Live-Ansicht (`/live/…`) bleiben bewusst au�
 
 ## 4. Alte App von der Domain lösen (direkt vor dem Merge)
 
-`turnier.padelclub-freiburg.de` hängt noch an der alten App (Pages-Projekt `americano-turnier` oder Worker `pcf-americano-app`). Der neue Worker `pcf-americano` übernimmt die Domain selbst, dafür muss sie frei sein.
+`americano.padelclub-freiburg.de` hängt noch an der alten App (Pages-Projekt `americano-turnier` oder Worker `pcf-americano-app`). Der neue Worker `pcf-americano` übernimmt die Domain selbst, dafür muss sie frei sein.
 
 1. **Falls du alte Turniere behalten willst:** in der alten App „Turniere“ → „Alle exportieren“. Die Daten liegen nur in deinem Browser und sind nach dem Umzug dort nicht mehr erreichbar. Die JSON-Datei lässt sich in der neuen App unter „Datei importieren“ wieder einlesen (ohne Ergebnisse).
-2. **Workers & Pages** → das Projekt, an dem die Domain hängt (`americano-turnier` oder `pcf-americano-app`) → **Custom domains** bzw. **Settings → Domains & Routes** → `turnier.padelclub-freiburg.de` → **Remove**.
-3. **DNS** (Zone `padelclub-freiburg.de`) → Eintrag `turnier` löschen, falls er noch da ist.
+2. **Workers & Pages** → das Projekt, an dem die Domain hängt (`americano-turnier` oder `pcf-americano-app`) → **Custom domains** bzw. **Settings → Domains & Routes** → `americano.padelclub-freiburg.de` → **Remove**.
+3. **DNS** (Zone `padelclub-freiburg.de`) → Eintrag `americano` löschen, falls er noch da ist.
 4. Jetzt den PR mergen. Der Workflow legt die Domain für den Worker neu an (DNS-Eintrag und Zertifikat macht Cloudflare).
 
 **Automatische Builds von Cloudflare abschalten:** Der Worker `pcf-americano-app` ist mit diesem Repo verbunden (Workers Builds) und baut bei jedem Push, das schlägt mit dem neuen Aufbau fehl („Workers Builds: pcf-americano-app“ im PR). Deployt wird jetzt nur noch über GitHub Actions. Deshalb: **Workers & Pages** → `pcf-americano-app` → **Settings** → **Builds** → Repository **trennen (Disconnect)**. Hängt dort keine Domain mehr, kannst du den Worker danach löschen, ebenso das alte Pages-Projekt.
@@ -63,8 +67,8 @@ Eingabe-Link (`/eingabe/…`) und Live-Ansicht (`/live/…`) bleiben bewusst au�
 
 0. Starten die Tests in einem PR nicht (keine Prüfung „Turnier-App“ unten im PR), steht im PR oder unter **Actions** meist „Approve workflows to run“: einmal auf **Approve and run** klicken. Workflows von Claude brauchen je nach Repo-Einstellung diese Freigabe.
 1. GitHub → **Actions** → Lauf „Turnier-App“ muss grün sein (Test, dann Deploy).
-2. `https://turnier.padelclub-freiburg.de/api/health` zeigt `"version"` = Merge-Commit.
-3. `https://turnier.padelclub-freiburg.de/admin` → Access-Login per Einmalcode → Turnierliste.
+2. `https://americano.padelclub-freiburg.de/api/health` zeigt `"version"` = Merge-Commit.
+3. `https://americano.padelclub-freiburg.de/admin` → Access-Login per Einmalcode → Turnierliste.
 4. „Turnier anlegen“ → Event „Winter-Americano 2026“ wählen. Kommt dort ein Hinweis, dass die Event-Anmeldungen nicht erreichbar sind, fehlt noch der PR im Repo `vereinswebsite` (Schnittstelle `EventsRpc`).
 
 ## Schnittstelle zu den Event-Anmeldungen

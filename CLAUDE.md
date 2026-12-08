@@ -2,7 +2,7 @@
 
 Diese Datei vor jeder Änderung lesen und im selben Commit mitpflegen, wenn sich Aufbau, Befehle, Regeln oder Entscheidungen ändern.
 
-- Live: https://turnier.padelclub-freiburg.de (Admin unter `/admin`, hinter Cloudflare Access)
+- Live: https://americano.padelclub-freiburg.de (Admin unter `/admin`, hinter Cloudflare Access)
 - Repo: `padelclubFreiburg/Americano-App`, Standard-Branch `master`
 - Sprache Deutsch, Ansprache **Du**, gendern mit Doppelpunkt (`Spieler:innen`). Namen: „Padel Club Freiburg e.V.“, kurz „PCF“, nie „PCFR“.
 - Erscheinungsbild: CI-Guide v1.5 im Repo `vereinswebsite` (`docs/ci-guide.md`). Bei Design-Fragen gilt der Guide.
@@ -16,7 +16,7 @@ Americano-Turniere planen und am Turniertag durchführen: Teilnehmende aus den E
 
 | Teil | Was |
 | --- | --- |
-| Hosting | **ein Cloudflare Worker** `pcf-americano` mit Static Assets (`dist/`) und API unter `/api/*`, eigene Domain `turnier.padelclub-freiburg.de` |
+| Hosting | **ein Cloudflare Worker** `pcf-americano` mit Static Assets (`dist/`) und API unter `/api/*`, eigene Domain `americano.padelclub-freiburg.de` |
 | Daten | **D1** `pcf-americano`, Jurisdiction EU, Binding `DB`, Migrationen in `migrations/` |
 | Frontend | React 19 als Single-Page-App (Vite 8), Tailwind CSS v4 mit den Tokens der Vereinsseite, Inter und Bebas Neue über Fontsource (nie Google Fonts), Icons `lucide-react` mit `strokeWidth={1.75}` |
 | Engine | `src/engine/`: reine TypeScript-Logik ohne I/O (Planung, Neuplanung, Rangliste), läuft im Browser und im Worker |
@@ -110,7 +110,7 @@ Personen sind pro Turnier gespeichert: Name, Level, Geschlecht, `registrationId`
 
 ## Stand und offene Punkte
 
-- **Dezember 2026:** Neuaufbau als PR. Offen für Fabio: Schritte in `docs/einrichtung.md` (D1, Secrets, Access, Domain vom Pages-Projekt lösen). Claude trägt danach D1-ID und Access-AUD in `wrangler.jsonc` ein (`D1-ID-FEHLT`, `ACCESS_AUD`).
+- **Dezember 2026:** Neuaufbau als PR. D1 `pcf-americano` angelegt (ID in `wrangler.jsonc`), Repo-Secrets gesetzt (8.12.). Offen für Fabio: Access-Anwendung (AUD an Claude, kommt nach `ACCESS_AUD` in `wrangler.jsonc`), Domain americano.padelclub-freiburg.de von der alten App lösen (`docs/einrichtung.md`).
 - **Cloudflare Workers Builds:** Der Worker `pcf-americano-app` ist mit diesem Repo verbunden und baut bei jedem Push (schlägt fehl, Name passt nicht). Fabio trennt die Verbindung im Dashboard (`docs/einrichtung.md`, Schritt 4); deployt wird nur über Actions.
 - **PR im Repo `vereinswebsite`:** `EventsRpc` im Worker `pcf-events` und Abschnitt zur Turnier-App in der Datenschutzerklärung. Bis er gemergt ist, zeigt der Import einen Hinweis; Personen lassen sich dann von Hand oder per Schnellerfassung eintragen.
 - **Winter-Americano 19.12.2026:** nach der Losung (12.12.) Import mit echten Daten testen, Probelauf auf dem Handy bis 17.12., ab 18.12. keine Änderungen mehr.
