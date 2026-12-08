@@ -25,7 +25,7 @@
     "ENVIRONMENT": "development",
     "PUBLIC_URL": "http://localhost:8787",
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "9d6781f6b521f014571189a68bd48090474ca0610aa2e932462f5bd18f5ad75d",
+    "ACCESS_AUD": "",
   },
   "d1_databases": [
     {
@@ -47,7 +47,7 @@
         // Cloudflare Access (Zero Trust) für /admin* und /api/admin/*: Team-Domain und
         // Application Audience (AUD) der Anwendung „PCF Turnier Admin“, beides kein Secret.
         "ACCESS_TEAM_DOMAIN": "dawn-meadow-1268.cloudflareaccess.com",
-        "ACCESS_AUD": "",
+        "ACCESS_AUD": "9d6781f6b521f014571189a68bd48090474ca0610aa2e932462f5bd18f5ad75d",
       },
       "triggers": { "crons": ["45 2 * * *"] },
       // Event-Anmeldungen: RPC zum Worker pcf-events (Repo vereinswebsite, events/src/rpc.ts)
